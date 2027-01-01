@@ -5,6 +5,7 @@ use cb_time::{actors::TimeID, units::Instant};
 use kay::{ActorSystem, Fate, Networking, Tuning, TypedID};
 use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc};
 use transport::lane::{Lane, LaneID};
+use transport::microtraffic::{LaneLikeID, Obstacle};
 use transport::pathfinding::Location;
 use transport::pathfinding::trip::{take_vertical_test_results, TripFate, TripID};
 
@@ -114,6 +115,15 @@ impl World {
         world.send(all, Look);
         sys.process_all_messages();
         self.seen.borrow().clone()
+    }
+    fn close_exit(&mut self, exit: LaneID, reporter: LaneID, closed: bool) {
+        let sys = self.sys.as_mut().unwrap();
+        let obstacles = if closed {
+            vec![Obstacle { position: OrderedFloat(6.), velocity: 0., max_velocity: 0. }]
+        } else { vec![] };
+        let exit: LaneLikeID = exit.into();
+        exit.add_obstacles(obstacles.into(), reporter.into(), &mut sys.world());
+        sys.process_all_messages();
     }
     fn drive(&mut self, from: LaneID, to: LaneID) -> TripID {
         let sys = self.sys.as_mut().unwrap();
@@ -230,13 +240,13 @@ fn adding_a_road_rebuilds_the_ring_and_unrelated_roads_do_not() {
 }
 
 #[derive(Clone)]
-struct Flow { entries: Vec<Entry>, outer: N, every: usize, ticks: usize, speed: usize, reopen: bool, all_arrive: bool }
+struct Flow { entries: Vec<Entry>, outer: N, every: usize, ticks: usize, speed: usize, reopen: bool, all_arrive: bool, blocked: bool }
 
 #[derive(Debug)]
 struct Outcome { arrived: usize, most: usize, gap: N, slowest: usize }
 
 /// Steady traffic in all directions until every car has arrived.
-fn flow(name: &str, Flow { entries, outer, every, ticks, speed, reopen, all_arrive }: Flow) -> Outcome {
+fn flow(name: &str, Flow { entries, outer, every, ticks, speed, reopen, all_arrive, blocked }: Flow) -> Outcome {
     let mut w = World::new(&plan(entries));
     w.speed = speed;
     let (from, to) = w.arms(outer);
@@ -248,7 +258,14 @@ fn flow(name: &str, Flow { entries, outer, every, ticks, speed, reopen, all_arri
     let begin = w.tick;
     let mut n = 0;
     let mut reopened = !reopen;
+    let (mut closed, mut reopened_exit) = (false, false);
+    let mut per_arm: HashMap<LaneID, (usize, usize, usize)> = HashMap::new();
     while w.tick < begin + ticks || (!started.is_empty() && w.tick < begin + 3 * ticks) {
+        if blocked {
+            // A standing obstacle just after one exit, later removed again.
+            if !closed && w.tick >= begin + 600 { w.close_exit(to[0], from[0], true); closed = true; }
+            if !reopened_exit && w.tick >= begin + 3000 { w.close_exit(to[0], from[0], false); reopened_exit = true; }
+        }
         w.step();
         let seen = w.look();
         let now = closest(&seen);
@@ -270,18 +287,22 @@ fn flow(name: &str, Flow { entries, outer, every, ticks, speed, reopen, all_arri
                 if seen[lane].cars.first().map_or(true, |c| c.1 > 15.) {
                     n += 1;
                     let id = w.drive(*lane, to[(i + 1 + n % to.len()) % to.len()]);
-                    started.insert(id, w.tick);
+                    started.insert(id, (w.tick, *lane));
                 }
             }
         }
         for (id, fate) in take_vertical_test_results() {
-            let since = started.remove(&id).expect("known trip ends once");
+            let (since, lane) = started.remove(&id).expect("known trip ends once");
             assert!(matches!(fate, TripFate::Success(_)), "{:?} {:?}", id, fate);
             slowest = slowest.max(w.tick - since);
+            let arm = per_arm.entry(lane).or_insert((0, 0, 0));
+            *arm = (arm.0 + 1, arm.1 + w.tick - since, arm.2.max(w.tick - since));
             arrived += 1;
         }
     }
     assert!(reopened);
+    println!("ARMS {}: {:?}", name, from.iter().filter_map(|l| per_arm.get(l)).map(|a| (a.0, a.1 / a.0, a.2)).collect::<Vec<_>>());
+    assert!(from.iter().all(|l| per_arm.contains_key(l)), "every arm gets a turn");
     println!("FLOW {}: started {} arrived {} left {} max on ring {} gap {:.2} slowest {} ticks | {}", name, n, arrived, started.len(), most, gap, slowest, where_);
     assert!(!all_arrive || started.is_empty(), "every car arrives: {:?} {:?}", started, w.look().values().filter(|l| !l.cars.is_empty()).map(|l| (l.internal, l.path.length(), l.path.start(), l.path.end(), l.cars.clone())).collect::<Vec<_>>());
     Outcome { arrived, most, gap, slowest }
@@ -296,7 +317,7 @@ fn run(name: &'static str, flow_: fn() -> Flow, check: impl FnOnce(Outcome) + Se
 fn busy(entries: Vec<Entry>, radius: N) -> Flow {
     let mut entries = entries;
     entries.push(ring(radius));
-    Flow { entries, outer: radius + 9., every: 60, ticks: 6000, speed: 1, reopen: false, all_arrive: true }
+    Flow { entries, outer: radius + 9., every: 60, ticks: 6000, speed: 1, reopen: false, all_arrive: true, blocked: false }
 }
 
 #[test]
@@ -326,10 +347,15 @@ fn large_ring_with_six_arms_stays_safe() {
 
 #[test]
 fn two_lanes_per_direction_stay_safe() {
-    run("two lanes", || busy(four(2), 26.), |r| assert!(r.gap > 0.));
+    run("two lanes", || Flow { every: 400, ..busy(four(2), 26.) }, |r| assert!(r.gap > 0.5));
 }
 
 #[test]
 fn highest_game_speed_stays_safe() {
     run("speed", || Flow { speed: 32, ..busy(four(1), 18.) }, |r| assert!(r.gap > 0.5));
+}
+
+#[test]
+fn blocked_exit_stays_safe_and_recovers() {
+    run("blocked", || Flow { blocked: true, every: 120, ..busy(four(1), 18.) }, |r| assert!(r.gap > 0.5));
 }

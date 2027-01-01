@@ -165,11 +165,11 @@ const ROUNDABOUT_SPEED: f32 = 6.0;
 const ROUNDABOUT_ROOM: f32 = 10.0;
 const ROUNDABOUT_SLOW: f32 = 2.0;
 
-/// Entry lanes of one road take turns of this many ticks when cars wait on
-/// both. Nobody starts in the last part, so that the previous car is visible.
-const SIDE_ENTRY_TURN: usize = 240;
+/// Entry lanes of one road take turns of this many ticks. The turns are fixed,
+/// because cars that are still on the road cannot be seen from the other entry.
+/// Nobody starts in the last part, so that the previous car can clear the way.
+const SIDE_ENTRY_TURN: usize = 480;
 const SIDE_ENTRY_CLEARANCE: usize = 60;
-const SIDE_ENTRY_ZONE: f32 = 12.0;
 
 /// Whether `lane` goes before `other` in this turn; a new order every turn, so
 /// that a constant stream on one lane cannot keep the other waiting.
@@ -183,11 +183,7 @@ fn side_entry_turn(lane: u32, other: u32, tick: usize) -> bool {
 }
 
 fn holds_side_entry(cars: &[LaneCar], line: f32, other_has_turn: bool) -> bool {
-    cars.iter().any(|car| {
-        let past = *car.position + 2.0 * car.velocity > line && *car.position > line - 1.0;
-        let waiting = *car.position + 2.0 * car.velocity > line - SIDE_ENTRY_ZONE;
-        past || (waiting && !other_has_turn)
-    })
+    !other_has_turn || cars.iter().any(|car| *car.position > line - 1.0)
 }
 
 impl Lane {
