@@ -7,13 +7,13 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const { chromium } = require(process.env.CITYBOUND_PLAYWRIGHT_PATH || 'playwright-core');
+const { chromium } = require(process.env.GENESIS_PLAYWRIGHT_PATH || 'playwright-core');
 const root = path.resolve(__dirname, '..');
 const fixture = fs.mkdtempSync(path.join(root, 'target', 'road-connection-e2e-'));
 const host = '127.0.0.22';
 const address = 'http://' + host + ':1268/';
-const exe = process.env.CITYBOUND_SERVER_EXE || path.join(root, 'target', 'release', process.platform === 'win32' ? 'citybound.exe' : 'citybound');
-const ui = process.env.CITYBOUND_TEST_DIST || path.join(root, 'cb_browser_ui', 'target', 'road-catalog-dist');
+const exe = process.env.GENESIS_SERVER_EXE || path.join(root, 'target', 'release', process.platform === 'win32' ? 'genesis.exe' : 'genesis');
+const ui = process.env.GENESIS_TEST_DIST || path.join(root, 'cb_browser_ui', 'target', 'road-catalog-dist');
 const { ROAD_PRESETS } = require('../cb_browser_ui/src/planning_browser/roadPresets');
 fs.cpSync(ui, path.join(fixture,'cb_browser_ui','dist'), {recursive:true});
 fs.cpSync(path.join(root,'modding'), path.join(fixture,'modding'), {recursive:true});
@@ -91,7 +91,7 @@ async function noErrors(page,errors){
 }
 async function run(){
     await free(1268);await free(9999);const first=runServer(90);let browser;
-    try{await waitReady(first);browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});const {page,errors}=await pageReady(browser,1920,1080);
+    try{await waitReady(first);browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});const {page,errors}=await pageReady(browser,1920,1080);
         await page.locator('#planning').click();await page.getByText('Start new project',{exact:true}).click();await page.locator('#roads').click();await page.waitForFunction(()=>{const p=window.cbReactApp.state.planning;return p.currentProject&&p.projects[p.currentProject];});
         const gestures=()=>page.evaluate(()=>{const p=window.cbReactApp.state.planning;const project=p.projects[p.currentProject];const out={};for(const step of project?.undoable_history||[]){Object.assign(out,step.gestures);}return Object.fromEntries(Object.entries(out).filter(([,g])=>g.intent?.Road).map(([id,g])=>[id,g.intent.Road]));});
         async function clickRoad(points){for(const [x,y] of points){await page.mouse.click(x,y);await delay(400);}await page.waitForFunction(()=>Array.from(document.querySelectorAll('.cb-road-preset')).every(b=>!b.disabled));}

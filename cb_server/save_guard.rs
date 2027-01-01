@@ -41,7 +41,7 @@ impl SaveGuard {
             Err(e) => return Err(e),
         };
         let mut marker = OpenOptions::new().write(true).create_new(true).open(folder.join(DIRTY))?;
-        marker.write_all(b"Citybound simulation open; remove only by verified clean shutdown.\n")?;
+        marker.write_all(b"Genesis simulation open; remove only by verified clean shutdown.\n")?;
         marker.sync_all()?;
         Ok(Self { folder, _lock: lock, exists })
     }
@@ -83,7 +83,7 @@ fn exclusive_file(path: &Path) -> io::Result<File> {
 mod tests {
     use super::*;
     fn folder(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("citybound-guard-{}-{}-{:?}", std::process::id(), name, std::thread::current().id()));
+        let path = std::env::temp_dir().join(format!("genesis-guard-{}-{}-{:?}", std::process::id(), name, std::thread::current().id()));
         fs::create_dir_all(&path).unwrap();
         path
     }

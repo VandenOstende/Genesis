@@ -2,7 +2,7 @@ import { PlanningMenu } from './PlanningMenu';
 import * as React from 'react';
 import { useState, useRef, useLayoutEffect } from 'react';
 import GestureCanvas from './GestureCanvas';
-import { SharedState, SetSharedState } from '../citybound';
+import { SharedState, SetSharedState } from '../genesis';
 import { Intent } from '../wasm32-unknown-unknown/release/cb_browser_ui';
 import { RoadPlanningLayers } from './transport_planning/RoadPlanningLayers';
 import { ZonePlanningLayers, LAND_USES } from './ZonePlanningLayers';

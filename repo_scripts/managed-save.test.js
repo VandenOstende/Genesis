@@ -9,14 +9,14 @@ function fakeWindow(origin){
 }
 const manager='http://127.0.0.33:1201',game='http://127.0.0.33:1202',url=game+'/';
 test('legacy saves bypass direct prepare protocol; schema8 and future direct versions require it',()=>{
- assert.equal(needsPrepare('citybound-save-schema-4-modern-rust-materials'),false);
- assert.equal(needsPrepare('citybound-save-schema-8-direct-construction'),true);
- assert.equal(needsPrepare('citybound-save-schema-10-next'),true);
+ assert.equal(needsPrepare('genesis-save-schema-4-modern-rust-materials'),false);
+ assert.equal(needsPrepare('genesis-save-schema-8-direct-construction'),true);
+ assert.equal(needsPrepare('genesis-save-schema-10-next'),true);
  assert.equal(needsPrepare(null),false);
 });
 test('parent rejects wrong origin, wrong frame, and wrong nonce; acknowledges only current child',async()=>{
  const win=fakeWindow(manager),sent=[],child={postMessage:(msg,origin)=>sent.push({msg,origin})};
- const frame={contentWindow:child,getAttribute:()=>url+'#citybound-manager='+encodeURIComponent(manager)};
+ const frame={contentWindow:child,getAttribute:()=>url+'#genesis-manager='+encodeURIComponent(manager)};
  let resolved=false;
  const p=prepareFrame(win,frame,url,100).then(v=>{resolved=true;return v;});
  const req=sent[0].msg;assert.equal(sent[0].origin,game);assert.equal(req.type,'prepare');
@@ -28,7 +28,7 @@ test('parent rejects wrong origin, wrong frame, and wrong nonce; acknowledges on
 });
 test('parent times out without an acknowledgement, releases request and never falsely reports ready',async()=>{
  const win=fakeWindow(manager),sent=[],child={postMessage:msg=>sent.push(msg)};
- const frame={contentWindow:child,getAttribute:()=>url+'#citybound-manager='+encodeURIComponent(manager)};
+ const frame={contentWindow:child,getAttribute:()=>url+'#genesis-manager='+encodeURIComponent(manager)};
  await assert.rejects(prepareFrame(win,frame,url,15),/Nothing was stopped/);
  assert.equal(sent.at(-1).type,'release');assert.equal(win.listeners.size,0);
 });
@@ -51,7 +51,7 @@ test('actual launcher save actions await prepare acknowledgement before POST; le
   const active={id:'fixture',name:'Test',ready:true,stopping:false,gameUrl:url,schema};
   function el(id){return {style:{},hidden:false,disabled:false,src:'about:blank',focus(){},replaceChildren(){},append(){},addEventListener(){},getAttribute(name){return this[name];},cloneNode(){return {...el(id),src:this.src};},replaceWith(other){if(id)nodes.set(id,other);}};}
   const document={getElementById(id){if(!nodes.has(id))nodes.set(id,el(id));return nodes.get(id);},querySelector:()=>({content:'token'}),querySelectorAll:()=>[],createElement:el,addEventListener(){},hasFocus:()=>true};
-  const window={CityboundManagedSave:{needsPrepare,prepareFrame:()=>{calls.push('prepare');return new Promise((ok,no)=>{acknowledge=()=>ok({release:()=>calls.push('release')});rejectPrepare=()=>no(Error('Nothing was stopped. Retry saving.'));});}},clearInterval(){},addEventListener(){}};
+  const window={GenesisManagedSave:{needsPrepare,prepareFrame:()=>{calls.push('prepare');return new Promise((ok,no)=>{acknowledge=()=>ok({release:()=>calls.push('release')});rejectPrepare=()=>no(Error('Nothing was stopped. Retry saving.'));});}},clearInterval(){},addEventListener(){}};
   const location={origin:manager};
   const context=vm.createContext({document,window,location,encodeURIComponent,setInterval:()=>1,setTimeout,innerWidth:1920,fetch:async endpoint=>{
    calls.push(endpoint);
@@ -61,21 +61,21 @@ test('actual launcher save actions await prepare acknowledgement before POST; le
   return {calls,nodes,context,run:()=>vm.runInContext('action('+JSON.stringify(route)+',{},'+(route==='/api/save-continue')+')',context),ack:()=>acknowledge(),fail:()=>rejectPrepare()};
  }
  for(const route of ['/api/save-exit','/api/save-continue','/api/quit']){
-  const f=fixture('citybound-save-schema-8-direct-construction',route);
+  const f=fixture('genesis-save-schema-8-direct-construction',route);
   await new Promise(r=>setImmediate(r));const done=f.run();await Promise.resolve();
   assert.ok(f.calls.includes('prepare'),route);assert.ok(!f.calls.includes(route),route+' cannot POST before prepare');
   f.ack();await done;assert.ok(f.calls.indexOf('prepare')<f.calls.indexOf(route),route);
  }
- const legacy=fixture('citybound-save-schema-4-modern-rust-materials','/api/save-exit');
+ const legacy=fixture('genesis-save-schema-4-modern-rust-materials','/api/save-exit');
  await new Promise(r=>setImmediate(r));await legacy.run();assert.ok(legacy.calls.includes('/api/save-exit'));assert.ok(!legacy.calls.includes('prepare'));
- const failure=fixture('citybound-save-schema-8-direct-construction','/api/save-exit');
+ const failure=fixture('genesis-save-schema-8-direct-construction','/api/save-exit');
  await new Promise(r=>setImmediate(r));const failed=failure.run();failure.fail();await failed;
  assert.ok(!failure.calls.includes('/api/save-exit'));assert.match(failure.nodes.get('status').textContent,/Retry saving/);assert.equal(failure.nodes.get('main-menu').hidden,false);
 });
 
 test('parent repeats the same request when the new child listener is not mounted yet',async()=>{
  const win=fakeWindow(manager),sent=[],child={postMessage:msg=>sent.push(msg)};
- const frame={contentWindow:child,getAttribute:()=>url+'#citybound-manager='+encodeURIComponent(manager)};
+ const frame={contentWindow:child,getAttribute:()=>url+'#genesis-manager='+encodeURIComponent(manager)};
  const pending=prepareFrame(win,frame,url,1000,10);
  await new Promise(r=>setTimeout(r,40));assert.ok(sent.length>=2);
  const req=sent[0];assert.ok(sent.every(m=>m.type==='prepare'&&m.requestId===req.requestId));

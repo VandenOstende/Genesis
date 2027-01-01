@@ -7,12 +7,12 @@ Het speelbare uitgangspunt is **Genesis v0.1.0-alpha.2** in de Windows-app. De o
 | Onderdeel | Vindplaats |
 | --- | --- |
 | Bedoelde eigen GitHub-repository | [VandenOstende/Genesis](https://github.com/VandenOstende/Genesis), privé, standaardbranch `main` |
-| Lokale checkout | `Documents\Codex\Citybound`, branch `modern-ui` |
+| Lokale checkout | `Documents\GitHub\Genesis`, branch `main` |
 | Oorspronkelijke basis | `817de551d2bc96c90d0b7c74af4872454f42b44c`, 1.140 commits inclusief deze basis |
-| Ingang voor spelers | `Start-Genesis-Latest.cmd`, lokaal gebouwd met `target/genesis-desktop-app-v7/Genesis.exe` |
-| Speelbare runtime | `target/manager-runtime-v12-genesis-alpha-2` met `citybound-save-schema-12-mobility-grade-separated` |
+| Ingang voor spelers | `Start-Genesis-Latest.cmd`, lokaal gebouwd met `target/genesis-desktop-app/Genesis.exe` |
+| Speelbare runtime | `target/manager-runtime-v12-genesis-alpha-2` met `genesis-save-schema-12-mobility-grade-separated` |
 | Geïsoleerde experimenten | [P5-bronpatch](experiments/p5-roundabout.patch) en [technisch testverslag](ROUNDABOUT-INTEGRATION.md) |
-| Lokale kandidaat | `target/roundabout-runtime-candidate` met `citybound-save-schema-13-roundabout-clock-demand-candidate` |
+| Lokale kandidaat | `target/roundabout-runtime-candidate` met `genesis-save-schema-13-roundabout-clock-demand-candidate` |
 | Overige ontwikkeling | [Roadmap](../ROADMAP.md), [buildinstructies](../RUST-MIGRATION.md), [desktophost](../repo_scripts/desktop-shell/README.md) |
 
 De mappen onder `target` staan alleen lokaal. De patch bevat de verschillen voor 13 Rust-bestanden ten opzichte van de bijgeleverde Alpha 2-bron. De patch is op een tijdelijke Git-index toegepast en de resulterende Git-tree is vergeleken met de bronbestanden van de kandidaat. Pas hem alleen in een afzonderlijke ontwikkelkopie toe. Op de originele werkcomputer is de kandidaat al aanwezig.
@@ -29,7 +29,7 @@ De mappen onder `target` staan alleen lokaal. De patch bevat de verschillen voor
 
 ## Zo herhaal je de controle
 
-Controleer eerst de procesargumenten van Genesis en Citybound en de alleen-lezen managerstatus op `http://127.0.0.18:1261/api/status`. Een onbereikbare manager bewijst op zichzelf geen inactiviteit. Voer geen zware build uit bij een actieve speler. De oude verificatie op `127.0.0.68` hoort bij een afzonderlijke fixture. Laat die met rust. Open geen bestaande speelstad voor tests.
+Controleer eerst de procesargumenten van Genesis en de alleen-lezen managerstatus op `http://127.0.0.18:1261/api/status`. Een onbereikbare manager bewijst op zichzelf geen inactiviteit. Voer geen zware build uit bij een actieve speler. De oude verificatie op `127.0.0.68` hoort bij een afzonderlijke fixture. Laat die met rust. Open geen bestaande speelstad voor tests.
 
 Vanuit de projectmap met de lokale Windows-toolchain. Voor een nieuwe checkout eerst de ontwikkelomgeving volgens de builddocumentatie installeren. De opdracht met `--offline` vereist een gevulde Cargo-cache. Gebruik na het committen op een verse machine de volgende stappen om de kandidaat terug te maken. Kies een ongebruikte map buiten de speelbare checkout.
 
@@ -53,8 +53,8 @@ $bin = "$root/.rust-tools/mingw/mingw64/bin"
 $env:PATH = "$env:CARGO_HOME/bin;$bin;$env:PATH"
 $env:CC = "$root/.rust-tools/cc-mingw.cmd"
 $env:AR = "$bin/ar.exe"
-$env:CITYBOUND_ROUNDABOUT_TEST_MMAP_ROOT = $candidate
-$env:CITYBOUND_TRAFFIC_DEMAND_TRACE = '1'
+$env:GENESIS_ROUNDABOUT_TEST_MMAP_ROOT = $candidate
+$env:GENESIS_TRAFFIC_DEMAND_TRACE = '1'
 Push-Location $candidate
 try {
     cargo test --locked --offline --release --jobs 2 --target-dir $build -p cb_simulation --lib runtime_candidate_tests -- --nocapture
@@ -82,4 +82,4 @@ Laatste resultaten op GameStation: 1/1 gerichte proef, 65/65 native tests in 24,
 
 ## GitHub en licentie
 
-De bestaande remote `origin` wijst naar het oorspronkelijke Citybound. Gebruik voor de eigen bestemming uitsluitend `https://github.com/VandenOstende/Genesis.git` en controleer vóór verzending de branch en rechten. De lokale geschiedenis is volledig opgehaald. Bewaar die met de oorspronkelijke auteurscredits, `LICENSE.txt`, `COPYRIGHT.md` en de third-party notices. Houd de repository privé tot de eigenaar anders beslist. Maak één gecontroleerde commit van de bedoelde bron en documentatie. Controleer `git diff --cached --stat` en `git status --short`. Vermijd algemeen toevoegen, geforceerd pushen, gebruikerssteden, privéafspraken, sleutels, lokale profielen, logs en buildproducten. Dit document voert geen publicatie uit.
+De remote `origin` wijst naar `https://github.com/VandenOstende/Genesis.git`. Gebruik uitsluitend die bestemming en controleer vóór verzending de branch en rechten. De lokale geschiedenis is volledig opgehaald. Bewaar die met `LICENSE.txt`, `COPYRIGHT.md` en de third-party notices. Houd de repository privé tot de eigenaar anders beslist. Maak één gecontroleerde commit van de bedoelde bron en documentatie. Controleer `git diff --cached --stat` en `git status --short`. Vermijd algemeen toevoegen, geforceerd pushen, gebruikerssteden, privéafspraken, sleutels, lokale profielen, logs en buildproducten. Dit document voert geen publicatie uit.

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const {config,createManager}=require('./city-manager/manager');
 const {getSpecs,graphicsPresets}=require('../cb_browser_ui/src/settingsSchema');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','graphics-e2e-'));
 const runtime=path.join(root,'target','manager-runtime-v12-genesis-graphics');
-const cfg=config({...process.env,CITYBOUND_MANAGER_HOST:'127.0.0.58',CITYBOUND_MANAGER_PORT:'12847',CITYBOUND_GAME_PORT:'12846',CITYBOUND_RUNTIME:runtime,CITYBOUND_SAVE_SCHEMA:'citybound-save-schema-12-mobility-grade-separated',CITYBOUND_MANAGED_SAVES:path.join(fixture,'cities')});
+const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.58',GENESIS_MANAGER_PORT:'12847',GENESIS_GAME_PORT:'12846',GENESIS_RUNTIME:runtime,GENESIS_SAVE_SCHEMA:'genesis-save-schema-12-mobility-grade-separated',GENESIS_MANAGED_SAVES:path.join(fixture,'cities')});
 const srcCity=path.join(root,'target','traffic-dashboard-port','test-city'),id='city-0000000000000000000000a1',city=path.join(cfg.saveRoot,id);
 assert.ok(!fs.existsSync(path.join(srcCity,'__cb_unclean')));
 assert.equal(fs.readFileSync(path.join(srcCity,'__cb_version.txt'),'utf8').trim(),cfg.schema);
@@ -15,7 +15,7 @@ async function run(){
  const manager=createManager(cfg);await new Promise((resolve,reject)=>{manager.server.once('error',reject);manager.server.listen(cfg.port,cfg.host,resolve);});
  let browser;
  try{
-  browser=await chromium.launch({headless:true,executablePath:process.env.CITYBOUND_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  browser=await chromium.launch({headless:true,executablePath:process.env.GENESIS_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1500,height:900}}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message);});
   const frame=()=>page.frames().find(f=>f.url().startsWith(cfg.gameUrl));
   const game=page.frameLocator('#game-frame');
@@ -41,7 +41,7 @@ async function run(){
   });
   const switchPreset=async name=>{
      await settings();await page.locator('#graphics-preset').selectOption(name);
-     const desired=graphicsPresets[name];console.log('preset selected',name,await page.evaluate(()=>JSON.parse(localStorage.getItem('citybound-manager-preferences-v1')).rendering));
+     const desired=graphicsPresets[name];console.log('preset selected',name,await page.evaluate(()=>JSON.parse(localStorage.getItem('genesis-manager-preferences-v1')).rendering));
      await page.locator('#resume').click();await frame().waitForFunction(v=>Object.entries(v).every(([k,x])=>window.cbReactApp.state.settings.rendering[k]===x),desired,{timeout:30000});await page.waitForTimeout(700);return rendered();
   };
   await page.goto(cfg.origin+'/');await settings();

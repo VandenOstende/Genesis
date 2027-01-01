@@ -1,17 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const {config,createManager}=require('./city-manager/manager');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','menu-fit-e2e-'));
-const cfg=config({...process.env,CITYBOUND_MANAGER_HOST:'127.0.0.57',CITYBOUND_MANAGER_PORT:'12847',CITYBOUND_GAME_PORT:'12846',CITYBOUND_MANAGED_SAVES:path.join(fixture,'cities'),CITYBOUND_SAVE_SCHEMA:'citybound-save-schema-12-mobility-grade-separated',CITYBOUND_RUNTIME:process.env.CITYBOUND_TEST_MANAGER_RUNTIME||path.join(root,'target','manager-runtime-v12-genesis-alpha-2')});
+const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.57',GENESIS_MANAGER_PORT:'12847',GENESIS_GAME_PORT:'12846',GENESIS_MANAGED_SAVES:path.join(fixture,'cities'),GENESIS_SAVE_SCHEMA:'genesis-save-schema-12-mobility-grade-separated',GENESIS_RUNTIME:process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target','manager-runtime-v12-genesis-alpha-2')});
 const categories=[['graphics',7],['controls',16],['gameplay',2]];
 const sizes=[[1920,1080],[1500,900],[1280,720],[1024,600],[800,720],[600,700],[379,1079],[640,480],[420,520],[360,440]];
 (async()=>{
  const manager=createManager(cfg);await new Promise((resolve,reject)=>{manager.server.once('error',reject);manager.server.listen(cfg.port,cfg.host,resolve);});
  let browser;
  try{
-  browser=await chromium.launch({headless:true,executablePath:process.env.CITYBOUND_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  browser=await chromium.launch({headless:true,executablePath:process.env.GENESIS_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1920,height:1080}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   // Real launcher HTML/CSS/JS with an isolated, synthetic large save list
@@ -73,7 +73,7 @@ const sizes=[[1920,1080],[1500,900],[1280,720],[1024,600],[800,720],[600,700],[3
     for(const [category] of categories)await selectCategory(category,w,h);
     console.log('PASS active city menu',w,h);
   }
-  await page.setViewportSize({width:1500,height:900});await selectCategory('gameplay',1500,900);const finish=page.locator('#setting-planning-finishGestureDistance');await finish.fill('4.5');await finish.press('Tab');await selectCategory('graphics',1500,900);await page.locator('#graphics-preset').selectOption('balanced');await selectCategory('controls',1500,900);const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('citybound-manager-preferences-v1')));assert.equal(prefs.planning.finishGestureDistance,4.5);assert.equal(prefs.rendering.retinaFactor,1);await selectCategory('gameplay',1500,900);assert.equal(await finish.inputValue(),'4.5');await page.locator('#reset-settings').click();assert.equal(await finish.inputValue(),'3');await selectCategory('graphics',1500,900);assert.equal(await page.locator('#graphics-preset').inputValue(),'ultra');console.log('PASS category changes and all-settings reset preserve shared preferences');
+  await page.setViewportSize({width:1500,height:900});await selectCategory('gameplay',1500,900);const finish=page.locator('#setting-planning-finishGestureDistance');await finish.fill('4.5');await finish.press('Tab');await selectCategory('graphics',1500,900);await page.locator('#graphics-preset').selectOption('balanced');await selectCategory('controls',1500,900);const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('genesis-manager-preferences-v1')));assert.equal(prefs.planning.finishGestureDistance,4.5);assert.equal(prefs.rendering.retinaFactor,1);await selectCategory('gameplay',1500,900);assert.equal(await finish.inputValue(),'4.5');await page.locator('#reset-settings').click();assert.equal(await finish.inputValue(),'3');await selectCategory('graphics',1500,900);assert.equal(await page.locator('#graphics-preset').inputValue(),'ultra');console.log('PASS category changes and all-settings reset preserve shared preferences');
 
   // A browser build must not display or mutate host-only startup preferences.
   await selectCategory('graphics',1500,900);
@@ -114,7 +114,7 @@ const sizes=[[1920,1080],[1500,900],[1280,720],[1024,600],[800,720],[600,700],[3
   await page.evaluate(()=>hostMock.send({channel:'genesis-window-v1',type:'state',fullscreen:true}));assert.equal(await windowMode.inputValue(),'fullscreen'); // F11 or other native change.
   await page.screenshot({path:path.join(fixture,'settings-native-fullscreen.png')});
   await page.locator('#reset-settings').click();assert.deepEqual(await page.evaluate(()=>hostMock.messages.at(-1)),{channel:'genesis-window-v1',type:'set',fullscreen:true});
-  assert(!JSON.stringify(await page.evaluate(()=>JSON.parse(localStorage.getItem('citybound-manager-preferences-v1')))).includes('fullscreen'));
+  assert(!JSON.stringify(await page.evaluate(()=>JSON.parse(localStorage.getItem('genesis-manager-preferences-v1')))).includes('fullscreen'));
   console.log('PASS confirmed native startup mode, immediate set/host/F11 response, reset and eight paged graphics controls at all ten sizes');
   assert.deepEqual(errors,[]);console.log('PASS all menu fit tests',fixture);
  }finally{if(browser)await browser.close();await manager.stopCity();await new Promise(r=>manager.server.close(r));}

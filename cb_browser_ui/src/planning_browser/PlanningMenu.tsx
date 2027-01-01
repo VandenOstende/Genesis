@@ -6,7 +6,7 @@ const Option = Select.Option;
 import uuid from '../uuid';
 
 import { Toolbar } from '../toolbar';
-import { SharedState, ToToolPortal } from '../citybound';
+import { SharedState, ToToolPortal } from '../genesis';
 import { Intent } from '../wasm32-unknown-unknown/release/cb_browser_ui';
 import { useInputBinding } from '../browser_utils/Utils';
 import { applyHistoryAction, getHistoryAvailability } from './historyActions';

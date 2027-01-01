@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { Interactive3DShape, RenderLayer, useSettings } from '../browser_utils/Utils';
-import { ToToolPortal } from '../citybound';
+import { ToToolPortal } from '../genesis';
 import renderOrder from '../renderOrder';
 import { demolitionPlan, candidates, pick } from './bulldozer';
 

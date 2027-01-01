@@ -1,7 +1,7 @@
 import * as React from 'react';
 import renderOrder from '../renderOrder';
 import { RenderLayer } from '../browser_utils/Utils';
-import { SharedState } from '../citybound';
+import { SharedState } from '../genesis';
 import { shadersForLandUses } from './stripedShaders';
 import colors from '../colors';
 

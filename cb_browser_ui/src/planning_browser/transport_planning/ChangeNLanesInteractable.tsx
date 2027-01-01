@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Interactive3DShape, RenderLayer } from '../../browser_utils/Utils';
 import { vec2 } from 'gl-matrix';
-import { SharedState } from '../../citybound';
+import { SharedState } from '../../genesis';
 import renderOrder from '../../renderOrder';
 import colors from '../../colors';
 import { useState } from 'react';

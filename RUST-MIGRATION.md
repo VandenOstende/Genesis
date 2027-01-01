@@ -1,6 +1,6 @@
 # Stable Rust migration — verified development checkpoint
 
-Citybound now compiles and runs on stable Rust **1.101.0** (2026-12-22). Both the native Windows simulation and the actual browser WebAssembly compile without `RUSTC_BOOTSTRAP`, historical nightly features or the cargo-web executable. This is a working continuation, not a memory-safety certification or a finished rewrite of the actor engine.
+Genesis now compiles and runs on stable Rust **1.101.0** (2026-12-22). Both the native Windows simulation and the actual browser WebAssembly compile without `RUSTC_BOOTSTRAP`, historical nightly features or the cargo-web executable. This is a working continuation, not a memory-safety certification or a finished rewrite of the actor engine.
 
 ## Completed
 

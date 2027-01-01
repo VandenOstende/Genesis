@@ -6,7 +6,7 @@ const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname,'../..');
 const ui = path.join(root,'cb_browser_ui');
 const target = path.join(ui,'target');
-const toolchain = process.env.CITYBOUND_RUST_TOOLCHAIN || (process.platform === 'win32' ? 'stable-x86_64-pc-windows-gnu' : 'stable');
+const toolchain = process.env.GENESIS_RUST_TOOLCHAIN || (process.platform === 'win32' ? 'stable-x86_64-pc-windows-gnu' : 'stable');
 function run(program,args,env,cwd){
     const result=spawnSync(program,args,{cwd,env,stdio:'inherit',windowsHide:true});
     if(result.error) throw result.error;

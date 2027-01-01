@@ -4,7 +4,7 @@
             "name": "Release",
             "type": "lldb",
             "request": "launch",
-            "program": "target/release/citybound",
+            "program": "target/release/genesis",
             "sourceLanguages": [
                 "rust"
             ]
@@ -13,7 +13,7 @@
             "name": "Debug",
             "type": "lldb",
             "request": "launch",
-            "program": "target/debug/citybound",
+            "program": "target/debug/genesis",
             "sourceLanguages": [
                 "rust"
             ]

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import renderOrder from '../renderOrder';
 import { RenderLayer, Interactive3DShape, useSettings } from '../browser_utils/Utils';
-import { SharedState, SetSharedState } from '../citybound';
+import { SharedState, SetSharedState } from '../genesis';
 import { Gesture } from '../wasm32-unknown-unknown/release/cb_browser_ui';
 import { useState } from 'react';
 import colors from '../colors';

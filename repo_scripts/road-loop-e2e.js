@@ -4,12 +4,12 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const project=path.resolve(__dirname,'..'),root=fs.mkdtempSync(path.join(project,'target','road-loop-e2e-'));
-const host=process.env.CITYBOUND_ROAD_LOOP_HOST||'127.0.0.59',port=12879,simPort=9999,url='http://'+host+':'+port+'/';
+const host=process.env.GENESIS_ROAD_LOOP_HOST||'127.0.0.59',port=12879,simPort=9999,url='http://'+host+':'+port+'/';
 const save=path.join(root,'test-city'), marker=path.join(save,'__cb_unclean');
-const exe=process.env.CITYBOUND_SERVER_EXE,dist=process.env.CITYBOUND_TEST_DIST;
-const baseline=process.env.CITYBOUND_ROAD_LOOP_BASELINE==='1';
+const exe=process.env.GENESIS_SERVER_EXE,dist=process.env.GENESIS_TEST_DIST;
+const baseline=process.env.GENESIS_ROAD_LOOP_BASELINE==='1';
 fs.cpSync(dist,path.join(root,'cb_browser_ui','dist'),{recursive:true});fs.cpSync(path.join(project,'modding'),path.join(root,'modding'),{recursive:true});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let server,browser,page,errors=[];
@@ -25,7 +25,7 @@ async function stop(){
  if(server){fs.writeFileSync(path.join(root,'server-'+Date.now()+'.log'),server.out);assert.equal(server.exit,0);assert(server.out.includes('City closed cleanly.'));assert(!fs.existsSync(marker));server=null;}
 }
 async function open(){
- browser=await chromium.launch({headless:true,executablePath:process.env.CITYBOUND_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ browser=await chromium.launch({headless:true,executablePath:process.env.GENESIS_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  page=await browser.newPage({viewport:{width:1600,height:1000}});errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error('pageerror',e.message);});
  await page.route('**/*',r=>{let u=new URL(r.request().url());return u.hostname===host||u.protocol==='blob:'||u.protocol==='data:'?r.continue():r.abort()});
@@ -61,7 +61,7 @@ async function draw(points,options={}){
 (async()=>{
  try{
  await start();await open();await page.locator('#roads').click();await readyTool();await page.locator('#road-preset-two-way-2').click();
- if(!baseline && process.env.CITYBOUND_CHECK_SELF_CROSS==='1'){
+ if(!baseline && process.env.GENESIS_CHECK_SELF_CROSS==='1'){
    const result=await page.evaluate(()=>{
      const api=window.cbRustBrowser;
      function test(pts){const intent=api.fit_ground_road({Road:api.new_road_intent(1,1)},pts);return !!intent&&api.road_shape_validation(intent,pts);}

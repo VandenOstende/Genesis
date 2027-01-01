@@ -1,4 +1,4 @@
-/* Citybound modern UI. SPDX-License-Identifier: AGPL-3.0-only
+/* Genesis modern UI. SPDX-License-Identifier: AGPL-3.0-only
    The stylesheet deliberately targets existing game controls. No simulation logic is altered. */
 :root {
   --cb-ink: #172534;
@@ -108,7 +108,6 @@ summary:focus-visible { outline: 3px solid var(--cb-accent-hot); outline-offset:
   border-radius: 7px; color: #34495a; font-size: 22px; line-height: 1; background: #e4ecf1;
 }
 #windows-root .window.menu .close-window:hover { color: #172534; background: #d5e1e8; }
-#windows-root .window.menu .become-patron { max-width: 100%; width: 100%; height: 45px; float: none; border-radius: 8px; background-size: 170px; }
 #windows-root .window.menu .formItem { flex-wrap: wrap; padding: 10px 0; gap: 6px 10px; }
 #windows-root .window.menu .formItem > * { margin: 0; }
 #windows-root .window.menu .formItem label { font-size: 13px; width: 130px; }
@@ -166,7 +165,7 @@ summary:focus-visible { outline: 3px solid var(--cb-accent-hot); outline-offset:
 #windows-root .cb-contributor-credit h4 { color: #1d827a; font-size: 14px; }
 #windows-root .cb-contributor-credit a { color: #176f65; overflow-wrap: anywhere; }
 
-/* Supplemental live upstream metadata; local WIP stays explicitly separate. */
+/* Supplemental live repository metadata; local WIP stays explicitly separate. */
 #windows-root .cb-github-status { border-top: 1px solid var(--cb-border); margin: 14px 0; padding-top: 6px; }
 #windows-root .cb-github-status a { color: #176f65; overflow-wrap: anywhere; }
 #windows-root .cb-action { cursor: pointer; border: 1px solid #177d73; background: #e6f4f1; color: #176f65; border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
@@ -293,10 +292,12 @@ body,button,input,textarea,select,.ant-tabs,.ant-input,.ant-btn,.ant-select,.ant
  .cb-traffic-parking-details{margin-top:6px}
 }
 
-/* Genesis revival brand. Keep legacy IDs and local storage for existing worlds. */
+/* Genesis brand. Keep legacy IDs and local storage for existing worlds. */
 #logo{width:auto;right:22px;top:17px;font-family:var(--nacre-display);font-size:23px;font-weight:700;letter-spacing:.10em;line-height:1;color:#233744;opacity:.88;text-align:right}
 #version{top:43px}
-.genesis-wordmark{font-family:var(--nacre-display);font-size:30px;font-weight:700;letter-spacing:.09em;color:var(--cb-ink);line-height:1.2;margin:13px 0 16px}
+#logo{padding-left:1.65em}
+#logo::before{content:"";position:absolute;left:0;top:-.15em;width:1.3em;height:1.3em;border-radius:.3em;background:url("./assets/branding/genesis-icon-small.png") center/cover no-repeat}
+.genesis-banner{display:block;width:100%;max-width:480px;height:auto;border-radius:12px;margin:13px 0 16px}
 
 /* Measured browser draw performance only; no simulated statistics. */
 .genesis-performance-hud{position:absolute;top:15px;left:50%;transform:translateX(-50%);z-index:850;pointer-events:none;background:#142e36e8;color:#f0f7f7;border:1px solid #5b787d;border-radius:8px;padding:7px 10px;font:600 11px var(--nacre-sans);white-space:nowrap;font-variant-numeric:tabular-nums;}

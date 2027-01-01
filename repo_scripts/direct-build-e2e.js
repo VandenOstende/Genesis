@@ -5,13 +5,13 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const root=path.resolve(__dirname,'..');
 const fixture=fs.mkdtempSync(path.join(root,'target','direct-build-e2e-'));
-const host=process.env.CITYBOUND_BULLDOZER_HOST||'127.0.0.43', http=Number(process.env.CITYBOUND_BULLDOZER_PORT||12856), address='http://'+host+':'+http+'/';
+const host=process.env.GENESIS_BULLDOZER_HOST||'127.0.0.43', http=Number(process.env.GENESIS_BULLDOZER_PORT||12856), address='http://'+host+':'+http+'/';
 const save=path.join(fixture,'test-city'), marker=path.join(save,'__cb_unclean');
-const exe=process.env.CITYBOUND_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'citybound.exe':'citybound');
-const ui=process.env.CITYBOUND_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
+const exe=process.env.GENESIS_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'genesis.exe':'genesis');
+const ui=process.env.GENESIS_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
 fs.cpSync(ui,path.join(fixture,'cb_browser_ui','dist'),{recursive:true});
 fs.cpSync(path.join(root,'modding'),path.join(fixture,'modding'),{recursive:true});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -74,7 +74,7 @@ async function run(){
  await free(http);await free(9999);
  const first=runServer(120);let browser,page;
  try{
-  await ready(first);browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});
+  await ready(first);browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});
   const c=await client(browser);page=c.page;
   // A prior unimplemented user plan must never be selected or implemented.
   const legacy='11111111-1111-4111-8111-111111111111',gesture='22222222-2222-4222-8222-222222222222';
@@ -130,7 +130,7 @@ async function run(){
   assert.deepEqual(c.errors,[]);await browser.close();browser=null;page=null;await clean(first);
   const second=runServer(45);
   try{
-   await ready(second);browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});
+   await ready(second);browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});
    const c2=await client(browser);page=c2.page;
    await page.waitForFunction(({target,neighbor,zone,gesture,legacy,branch})=>{const p=window.cbReactApp.state.planning,m=p.master.gestures;return m[branch]?.[0]?.intent.Road&&m[target]?.[0]?.intent==='Bulldozed'&&m[neighbor]?.[0]?.intent.Road&&m[zone]?.[0]?.intent.Zone&&!m[gesture]&&p.projects[legacy]?.undoable_history.length===1&&Object.keys(p.projects).length===1;},{target,neighbor,zone,gesture,legacy,branch},{timeout:25000});
    assert.deepEqual(c2.errors,[]);await browser.close();browser=null;page=null;await clean(second);

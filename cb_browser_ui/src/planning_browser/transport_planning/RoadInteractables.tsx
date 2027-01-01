@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { SharedState } from '../../citybound';
+import { SharedState } from '../../genesis';
 import { InsertControlPointInteractable } from './InsertControlPointInteractable';
 import { ChangeNLanesInteractable } from './ChangeNLanesInteractable';
 

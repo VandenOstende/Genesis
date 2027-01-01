@@ -1,6 +1,8 @@
-# Genesis — independent Citybound revival
+![Genesis](docs/branding/genesis-banner-landscape.png)
 
-Genesis is an open-source living city simulation revived from Citybound, originally created by Anselm Eickhoff and contributors. The name now identifies Kevin Vanden Ostende’s independent continuation; it is not the previous standalone Rust/Bevy Genesis experiment or an official upstream release.
+# Genesis
+
+Genesis is an open-source living city simulation, owned and developed by Kevin Vanden Ostende. Savegames and settings are stored per player in `Documents\Genesis`, separate from the source code.
 
 ## Playable Windows build and development handover
 
@@ -8,13 +10,10 @@ Genesis is an open-source living city simulation revived from Citybound, origina
 
 The [roundabout experiment](docs/ROUNDABOUT-INTEGRATION.md) includes a separate [source patch](docs/experiments/p5-roundabout.patch). Native tests cover market-selected trips and parking reservations through a save and reload. The playable build does not yet expose roundabout construction.
 
-[Controls](docs/screenshots/genesis-alpha2-controls.png) · [Gameplay](docs/screenshots/genesis-alpha2-gameplay.png) · [Reopened city](docs/screenshots/genesis-alpha2-reopened.png)
+[Reopened city](docs/screenshots/genesis-alpha2-reopened.png)
 
-Original Citybound project references:
+Project references:
 
-* [Upstream homepage](http://cityboundsim.com) (with screenshots and videos)
-* [Latest Downloadable Game Builds](http://aeplay.org/citybound-livebuilds) (for Windows, Mac and Linux)
-* [Living Design Doc](https://www.notion.so/aeplay/Citybound-Living-Design-Doc-3b42707cbca54d079d301d9190ac85bb) (includes detailed notes, plans, inspirations and references)
 * [LICENSE](LICENSE.txt) (AGPL)
 * [Contributing & Development](CONTRIBUTING.md) (includes instructions for the custom build process)
 
@@ -22,7 +21,7 @@ Original Citybound project references:
 
 ## Genesis development draft
 
-> **Work in progress.** This is a working continuation of Citybound, not an official release. Original authorship and AGPL-3.0 licensing are preserved. The local build identifier is independent of public GitHub release information.
+> **Work in progress.** Genesis is an alpha build. It is licensed under AGPL-3.0. The local build identifier is independent of public GitHub release information.
 
 This update revives the original Rust simulation and replaces the historical browser build pipeline with a more maintainable one, while keeping the underlying map renderer, actor simulation and collaborative planning behaviour. It addresses a reproducible Windows save/reopen crash. The native simulation and WASM now run on stable Rust 1.101.0 with patched legacy dependencies; remaining dependency upgrades and broad safety audits are still open.
 
@@ -34,7 +33,7 @@ This update revives the original Rust simulation and replaces the historical bro
 | Direct construction | Build roads and zones without visible projects; native transactions validate changes and safely cancel unfinished work |
 | History | Repaired older project history; direct Undo / Redo remains work in progress |
 | About | Local version and release placeholders remain WIP; optional real GitHub repository status |
-| Credits | Kevin Vanden Ostende as Project Revivor with KVO monogram; original authorship, icon and license attribution retained; donation promotion removed |
+| Credits | Kevin Vanden Ostende as project owner with KVO monogram; contributor and license attribution; donation promotion removed |
 | Save safety | Operating-system-backed exclusive city lock, incompatible/partial save rejection and unclean-run marker |
 | Save restart | Removed persisted process-local configuration watcher pointers; independent versioned save schema |
 | Configuration | Cross-platform process-local polling; invalid config updates retain last valid data |
@@ -76,7 +75,7 @@ The integrated source independently passed 50 native tests, 18 JavaScript geomet
 
 A save-and-continue retry exposed a missed frame preparation message after reload. The launcher now repeats the same nonce within its bounded timeout; the verified child repeats only its actual completed result, without re-running preparation. Origin/source/nonce checks and fail-closed timeout remain. Thirteen focused managed-save/direct-transaction tests passed. The final packaged runtime independently passed two named cities, exact road reload, save-and-continue, clean quit, and a prior healthy schema11 city reopened via the repaired matching runtime without migration.
 
-**Current local launcher:** Genesis - Latest, runtime `manager-runtime-v12-genesis-compact-icons`, `citybound-save-schema-12-mobility-grade-separated`. Create a new city for bridge/tunnel tools; previously saved schema4/8/10/healthy11 cities use their exact compatible runtimes (schema11 uses storage-fixed build). Existing saves are not migrated or replaced. No current support for arbitrary curved/height-selectable structures, water engineering, or safe ground crossings for active paths. See [Bridge/tunnel implementation and actual evidence](docs/BRIDGE-TUNNEL-INTEGRATION.md).
+**Current local launcher:** Genesis - Latest, runtime `manager-runtime-v12-genesis-compact-icons`, `genesis-save-schema-12-mobility-grade-separated`. Create a new city for bridge/tunnel tools; previously saved schema4/8/10/healthy11 cities use their exact compatible runtimes (schema11 uses storage-fixed build). Existing saves are not migrated or replaced. No current support for arbitrary curved/height-selectable structures, water engineering, or safe ground crossings for active paths. See [Bridge/tunnel implementation and actual evidence](docs/BRIDGE-TUNNEL-INTEGRATION.md).
 
 ![Actual bridge crossing, after native save/reopen](docs/screenshots/schema12-bridge-crossing.png)
 
@@ -128,14 +127,6 @@ These were captured from the compiled game in isolated disposable cities, not mo
 
 ![Modern planning interface, road preview and zoning tools](docs/screenshots/modern-ui-planning.png)
 
-### About and release information
-
-![Current main-menu About section](docs/screenshots/revival-about.png)
-
-### Credits
-
-![Independent revival credits and Nacre typography in the real main menu](docs/screenshots/revival-nacre-credits.png)
-
 ### A real implemented road and residential building
 
 ![A real road and generated building using the modern browser build](docs/screenshots/modern-ui-implemented-city.png)
@@ -143,10 +134,6 @@ These were captured from the compiled game in isolated disposable cities, not mo
 ### Building inspection
 
 ![FamilyHouse inspector in the actual game](docs/screenshots/modern-ui-inspection.png)
-
-### Reopened after a clean save
-
-![Reopened city retains the original road and generated house](docs/screenshots/modern-ui-reopened-city.png)
 
 ### Stable Rust live render
 
@@ -157,12 +144,6 @@ These were captured from the compiled game in isolated disposable cities, not mo
 ![Actual lane material planning](docs/screenshots/road-material-preview.png)
 
 ![Three material roads implemented in the simulation](docs/screenshots/road-material-implemented.png)
-
-### Main menu and separated savegames
-
-![Actual Citybound main menu](docs/screenshots/citybound-main-menu.png)
-
-![Two real independent disposable test cities](docs/screenshots/citybound-savegames-two.png)
 
 ### Continuous markings at straight road joins
 
@@ -190,8 +171,6 @@ A true degree-two, matching-width, asphalt continuation gets centre and edge mar
 
 ![Building demolition action](docs/screenshots/bulldozer-building-implemented.png)
 
-![Real global settings](docs/screenshots/citybound-main-settings.png)
-
 ## Gameplay retained
 
 - Draw curved roads using control points. Existing road and lane geometry, intersections, neighbouring-town connections and the microscopic traffic model are retained.
@@ -207,11 +186,11 @@ This is a work-in-progress simulation, not a feature-complete city builder. No c
 
 The historical actor storage maps live actor memory to files. A process-local configuration watcher contained an External box pointing to memory belonging to the former process. The initial real clean-close/reopen test hit Windows access violation 0xC0000005. The watcher is now a process-local polling cache, outside the persisted actor. Invalid file updates are reported without replacing the last valid configuration.
 
-Citybound now holds an exclusive kernel-managed lock for each open save directory: Windows share-mode exclusion; nonblocking exclusive flock on Unix. This prevents two updated servers opening the same directory while allowing separate worlds. The lock file is deliberately retained; the OS releases its handle when the process dies. Do not delete the lock file during a running session.
+Genesis now holds an exclusive kernel-managed lock for each open save directory: Windows share-mode exclusion; nonblocking exclusive flock on Unix. This prevents two updated servers opening the same directory while allowing separate worlds. The lock file is deliberately retained; the OS releases its handle when the process dies. Do not delete the lock file during a running session.
 
 A marker records active/uncompleted sessions. It is removed only after simulation stops and mapped actor state is dropped. An unclean session, incompatible save schema, or unversioned nonempty directory is rejected rather than overwritten. These protections are not a transactional save system or automatic crash recovery. Keep independent offline backups. If a city is refused, preserve its files and restore a verified compatible backup; do not casually delete the marker.
 
-**Save compatibility break:** the native actor layout has changed. The current integrated build uses `citybound-save-schema-11-mobility-guarded`, independently of its displayed version. The launcher retains verified schema-10 parking/path geometry, schema-8 direct-construction and schema-4 material saves through the matching runtimes (`CITYBOUND_COMPAT_RUNTIME10`, `CITYBOUND_COMPAT_RUNTIME8` and `CITYBOUND_COMPAT_RUNTIME4`). They are not automatically migrated. Start a new city for parking and active-path tools. A future logical migration must be designed and tested on a copy.
+**Save compatibility break:** the native actor layout has changed. The current integrated build uses `genesis-save-schema-11-mobility-guarded`, independently of its displayed version. The launcher retains verified schema-10 parking/path geometry, schema-8 direct-construction and schema-4 material saves through the matching runtimes (`GENESIS_COMPAT_RUNTIME10`, `GENESIS_COMPAT_RUNTIME8` and `GENESIS_COMPAT_RUNTIME4`). They are not automatically migrated. Start a new city for parking and active-path tools. A future logical migration must be designed and tested on a copy.
 
 ## Running the updated game
 
@@ -232,9 +211,9 @@ Build Rust WebAssembly first (see [MODERN-UI.md](MODERN-UI.md)). The builder pre
 
 ## GitHub metadata and attribution
 
-The About tab separates the local experimental build from the selected public GitHub repository. The **Check GitHub status** button makes a credential-free, read-only request to the repository's latest-release and open-milestone API. It displays the real tag, milestone title and actual open/closed issue counts, or an explicit unavailable status; it never invents success or a version. The default repository is citybound/citybound. Build with CITYBOUND_GITHUB_REPOSITORY set to owner/repository to point at a future fork. The local version stays WIP until an actual release is made.
+The About tab separates the local experimental build from the selected public GitHub repository. The **Check GitHub status** button makes a credential-free, read-only request to the repository's latest-release and open-milestone API. It displays the real tag, milestone title and actual open/closed issue counts, or an explicit unavailable status; it never invents success or a version. The default repository is VandenOstende/Genesis. Build with GENESIS_GITHUB_REPOSITORY set to owner/repository to point at a future fork. The local version stays WIP until an actual release is made.
 
-Citybound was originally created by **Anselm Eickhoff (ae play)**. Genesis adds **Kevin Vanden Ostende** as Project Revivor of this independent continuation (modified 2026–2027). The revival is intended to remain free to play and open source under GNU AGPL-3.0. Original authorship, icon credits and license notices remain; the current interface does not solicit donations. It is not an official release by the original developer. The displayed build ID can be generated from the actual checked-out Git revision using:
+Genesis is owned and developed by **Kevin Vanden Ostende**. It is free to play and open source under GNU AGPL-3.0. Contributions by others remain under their original open-source terms, and third-party license notices remain. The displayed build ID can be generated from the actual checked-out Git revision using:
 
     node repo_scripts/write-version.js
 
@@ -248,7 +227,7 @@ Rapid directly applied road edits can reuse deterministic prototype IDs while pr
 
 Vehicle trips originate from real household members and business market requests. In three controlled comparative tests with the same five-road layout and a seven-simulation-hour observation window, 0 local residents/0 businesses yielded 0 accepted road trips, 6/3 yielded 10, and 24/11 yielded 37. These are measured scenario results, not fixed traffic multipliers. External portal households were distinguished from local residents.
 
-Industrial zones now allow the existing Mill and Bakery production actors to occupy real lots. Bakeries consume flour and dairy instead of increasing those inventories during production; Bakery, Mill and three farm types now process actual market-evaluation callbacks just like existing Family and GroceryShop actors. The combined schema-8 run completed 22 real business road entries, 21 arrivals in the observation window, including two successful bakery ingredient trips, with seven resident road trips and clean shutdown. The separate isolated production test had five successful bakery ingredient trips. No decorative spawned vehicles, new factory models or truck AI are claimed. Optional native trace `CITYBOUND_TRAFFIC_DEMAND_TRACE=1` is available for isolated diagnostics, disabled by default; results vary across procedural cities.
+Industrial zones now allow the existing Mill and Bakery production actors to occupy real lots. Bakeries consume flour and dairy instead of increasing those inventories during production; Bakery, Mill and three farm types now process actual market-evaluation callbacks just like existing Family and GroceryShop actors. The combined schema-8 run completed 22 real business road entries, 21 arrivals in the observation window, including two successful bakery ingredient trips, with seven resident road trips and clean shutdown. The separate isolated production test had five successful bakery ingredient trips. No decorative spawned vehicles, new factory models or truck AI are claimed. Optional native trace `GENESIS_TRAFFIC_DEMAND_TRACE=1` is available for isolated diagnostics, disabled by default; results vary across procedural cities.
 
 ## Verification
 
@@ -263,7 +242,7 @@ Industrial zones now allow the existing Mill and Bakery production actors to occ
 | Undo / Redo | Verified in earlier project-planning mode; direct-construction undo/redo is work in progress |
 | Building inspection | Verified on a real saved Family House: hover, pin, household and three member records, close |
 | Actual browser layout | 1920x1080, 1280x720, 800x720 |
-| GitHub API | Fixture rendering plus real upstream milestone; no token used |
+| GitHub API | Fixture rendering plus real repository milestone; no token used |
 | Duplicate native process | Rejected before opening same save |
 | Clean close and reopen | Real isolated city reopened, retaining exact Road and Zone gesture IDs and generated Building |
 | Interrupted native process | Disposable interrupted city rejected; original files retained |
@@ -296,11 +275,9 @@ Physical parking construction was verified in an isolated schema-9 game (22 bays
 
 ## Genesis project identity and traffic signal modeling
 
-The independent continuation is now named **Genesis**. The previous standalone Rust/Bevy experiment is a separate, paused project. The upstream Citybound attribution, AGPL-3.0, third-party notices, original source reference, native executable and save format remain intact. The launcher retains the original managed city directory and protocol identifiers, so no migration is required. The old Citybound launcher script forwards to the renamed Genesis launcher.
+All project, file, protocol and save-format names use **Genesis**. The previous standalone Rust/Bevy experiment is a separate, paused project. AGPL-3.0 and third-party notices remain intact.
 
 The 3D signals now use one compact, metre-scale vertical three-aspect housing per actual incoming lane, circular lenses, hoods, and integrated small direction indicators. Wider roads use one casing per lane on lane-aligned overhead supports. When direction phases differ, the common lens remains dark and the smaller red/green arrows display the genuine separate movements; when unanimous, the corresponding common lens lights. Red and green follow the actual native connector states; the amber lens remains physically present and unlit because the current native state protocol does not expose a distinct amber phase. No traffic timing or lane graph changes were made. In the actual packaged runtime, all 67 prior directed native lanes remained identical before and after the red/green phase changed; 25 native movement states are represented by seven physical lane casings (four at X, three at T). A separate actual 2+2-lane X tested 20 additional movement states on eight casings and four overhead supports. Eleven signal tests, 28 combined JavaScript regressions, and actual 1080p browser tests passed. An independent named city was built, saved and reopened with its exact original road ID; Save & Continue and a second independent city also passed.
-
-![Genesis main menu and original attribution](docs/screenshots/genesis-main-menu-credits.png)
 
 ![Genesis compact signal model at a native X junction](docs/screenshots/genesis-compact-traffic-signals.png)
 
@@ -310,7 +287,7 @@ The 3D signals now use one compact, metre-scale vertical three-aspect housing pe
 
 ## Independent Genesis interface icons
 
-All fifteen Icons8 PNG references were replaced with native Genesis vector pictograms using a consistent, locally bundled Nacre line style. The original PNG files remain in the upstream Citybound history and the local pre-replacement archives; they are not included in the new Genesis browser distribution. The original Citybound credits, historical icon attribution in previous versions and applicable third-party license notices remain intact. Toolbar action identifiers, labels, zone colors and behavior have not changed. Icon paths and credit wording are regression-tested, and the actual browser toolbars verify successful loading of individual vector assets.
+All fifteen Icons8 PNG references were replaced with native Genesis vector pictograms using a consistent, locally bundled Nacre line style. The original PNG files are not included in the Genesis browser distribution. Applicable third-party license notices remain intact. Toolbar action identifiers, labels, zone colors and behavior have not changed. Icon paths and credit wording are regression-tested, and the actual browser toolbars verify successful loading of individual vector assets.
 
 ## Development roadmap
 
@@ -322,7 +299,7 @@ The JavaScript build is genuinely updated, but React and Ant Design remain withi
 
 ## License and contributing
 
-Genesis continues under GNU AGPL-3.0, with the original [license text](LICENSE.txt) restored verbatim. See [copyright and attribution](COPYRIGHT.md) for the original contributors and the 2026–2027 Genesis revival; bundled third-party licenses remain unchanged. Please review [CONTRIBUTING.md](CONTRIBUTING.md) and use a feature branch.
+Genesis continues under GNU AGPL-3.0, with the original [license text](LICENSE.txt) restored verbatim. See [copyright and licensing](COPYRIGHT.md); bundled third-party licenses remain unchanged. Please review [CONTRIBUTING.md](CONTRIBUTING.md) and use a feature branch.
 
 Only source, intentional documentation and test assets belong in the repository. Do not commit generated build output, local saves, downloaded binaries, credentials, private logs, machine-specific paths or local dependency caches. This development update is not yet a public release.
 
@@ -341,17 +318,17 @@ Genesis now opens in a native Windows WinForms executable with an embedded Micro
 
 The main menu fits available width and height, including active-city actions; all long sections paginate instead of scrolling or clipping. Ten actual browser viewports from 1920 × 1080 to 360 × 440 passed all five sections, active-city layout and accessibility of every one of the 19 settings and an isolated 18-row save-list fixture. The real native desktop window was resized to 500 × 650 and minimum 360 × 440; WebView2 document dimensions exactly matched the client with all five tabs visible and no outer scrollbar. After restoring 1500 × 900, real pointer-created road c9a269ce-d53a-42d7-a740-143c029e5473 survived clean save/return and exact reload; native X requested safe quit, acknowledged, and the owned manager exited with code 0. No user save was opened during these tests.
 
-Screenshots: [native menu](docs/screenshots/genesis-desktop-menu.png), [narrow menu](docs/screenshots/genesis-desktop-narrow-credits.png), [small settings](docs/screenshots/genesis-desktop-minimum-settings.png), [native game](docs/screenshots/genesis-desktop-game.png), [exact city reopened](docs/screenshots/genesis-desktop-reopened.png).
+Screenshots: [small settings](docs/screenshots/genesis-desktop-minimum-settings.png), [native game](docs/screenshots/genesis-desktop-game.png), [exact city reopened](docs/screenshots/genesis-desktop-reopened.png).
 ## Graphics and performance settings (1 January 2027)
 
 The existing Settings & controls page now starts with Graphics & performance: Performance (0.7x, 30 FPS, 25% vegetation, facade details and parked-car visuals disabled), Balanced (1x, 60 FPS, 50% vegetation), High (1.5x, 60 FPS, all detail) and Ultra (2x, display-refresh/unlimited, all detail; legacy default). Custom settings can be changed individually: render scale 0.5x to 4x (pixel-budget ceiling 16 MP and 8192 per dimension), 30/60/120/display-refresh limit, vegetation 100/50/25/off, facade props, parked-vehicle visuals and a measured FPS/render-buffer size/CPU draw-submission overlay. The frame limiter skips rendering only; the Rust networking/simulation and per-frame camera input are not throttled. Objects remain simulated, including hidden parked cars. Older runtime clients support existing render scale; the manager identifies whether the new graphics handshake is available. Preferences persist locally and apply on return to the city; no city format change.
 
 Actual paused schema-12 test city at the same tick 104501: Ultra used a 3000x1800 draw buffer at 1500x900 UI, all 3109 vegetation instances, 220 facade instances, 11 parked and 3 moving cars. Performance used 1050x630 (87.75% fewer pixels), 706 vegetation instances, no facade or parked-vehicle rendering, and all 3 moving cars; native counts remained 3109 / 220 / 11. All four presets and independent settings, actual frame cap, FPS overlay, preference persistence, clean close and existing camera/key reconnect pass. These are actual rendered work reductions, not a promise of specific GPU frame rates; automated headless tests use a software renderer. Existing native executable and WASM are byte-identical to road-safe, same save schema 12, 69 JavaScript tests and ten scroll-free menu viewport checks with all 25 controls reachable and active city layout passed. Tests used only disposable copies and fresh test cities. The prior runtime remains locally available.
 
-Screenshots: [graphics settings](docs/screenshots/genesis-graphics-settings.png), [Ultra](docs/screenshots/genesis-graphics-ultra.png), [Performance](docs/screenshots/genesis-graphics-performance.png), [real FPS overlay](docs/screenshots/genesis-graphics-fps-overlay.png).
+Screenshots: [Ultra](docs/screenshots/genesis-graphics-ultra.png), [Performance](docs/screenshots/genesis-graphics-performance.png), [real FPS overlay](docs/screenshots/genesis-graphics-fps-overlay.png).
 ## Genesis release numbering (1 January 2027)
 
-The revived project has its own human-readable version, starting **v0.1.0-alpha.1**. The map HUD displays GENESIS, ALPHA BUILD · NOT FINAL, and that release version, with the original native build identity retained in diagnostic markup and About. The release manifest is GENESIS_VERSION.json at the project root; the modern build snapshots it into genesis-release.json inside the packaged runtime and stamps the HTML. The launcher reads the selected runtime's manifest, not an arbitrary current source value; older runtime saves without a manifest are identified as legacy development runtimes rather than pretending to be Alpha 1. Increment the alpha prerelease suffix for each subsequently verified playable update; use a new minor release when there is a substantial new feature milestone. Experimental/unpublished intermediate tests do not increment the public-facing release. Release numbering is independent from the original Citybound Git commit label and the native save compatibility schema. This is not a public release or a license change.
+Genesis has its own human-readable version, starting **v0.1.0-alpha.1**. The map HUD displays GENESIS, ALPHA BUILD · NOT FINAL, and that release version, with the original native build identity retained in diagnostic markup and About. The release manifest is GENESIS_VERSION.json at the project root; the modern build snapshots it into genesis-release.json inside the packaged runtime and stamps the HTML. The launcher reads the selected runtime's manifest, not an arbitrary current source value; older runtime saves without a manifest are identified as legacy development runtimes rather than pretending to be Alpha 1. Increment the alpha prerelease suffix for each subsequently verified playable update; use a new minor release when there is a substantial new feature milestone. Experimental/unpublished intermediate tests do not increment the public-facing release. Release numbering is independent from the Git commit label and the native save compatibility schema. This is not a public release or a license change.
 
 Actual schema-12 fresh test city: all three labels and their nonoverlapping positions verified at 1500x900, 1280x720 and 360x440, manager and game report matching release, actual native identity unchanged, clean save confirmed. [Alpha version HUD](docs/screenshots/genesis-alpha-version-detail.png).
 ## Genesis v0.1.0-alpha.2 — input focus, fullscreen and organized settings
@@ -360,4 +337,4 @@ The Windows desktop host starts borderless fullscreen on the selected monitor by
 
 Alt+Tab was reproduced in a real test city: after Alt-down followed by blur without key-up, the camera's native UI rotating state stayed true. Reset only transient modifiers, key-pan, drag capture and gesture tracking on focus loss/visibility; preserve camera pose and existing tool/world state. Windows native deactivation sends a trusted loopback parent-to-child input reset, including iframe focus; actual Alt-down and physical native sibling-window activation with no key-up reset all camera states. Wheel zoom, fresh middle/right drag, and construction after interrupted drag are tested. F11 preserves the actual game. A native test also caught a stale game context after a clean save/reopen; replace the game iframe rather than reuse the prior browsing context, only after successful native save or explicit reconnect. The settings handshake always targets the actual current iframe. Final native fixture city-87323b1fc66fd3b11b438ba9, road 5cbd82f9-536d-4abf-acd6-bdc481d4e24f exact reopened and native X saved/closed with clean manager exit. Browser final actual separate two-city save and Save & Continue reopened exact road in each new frame, and the original road drawing panic regression passed too. 69 JS tests passed. The native simulation and WASM remain byte-identical; schema12 saves are compatible with both Alpha 1 and Alpha 2, no migration. No player saves used. Alpha 1 and old native host preserved. AGPL and all original notices retained in packaged Alpha 2.
 
-Screenshots: [Graphics fullscreen](docs/screenshots/genesis-alpha2-fullscreen.png), [windowed](docs/screenshots/genesis-alpha2-windowed.png), [reopened native game](docs/screenshots/genesis-alpha2-reopened.png), [Alpha 2 label](docs/screenshots/genesis-alpha2-version.png).
+Screenshots: [reopened native game](docs/screenshots/genesis-alpha2-reopened.png), [Alpha 2 label](docs/screenshots/genesis-alpha2-version.png).

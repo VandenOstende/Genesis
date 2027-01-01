@@ -2,18 +2,18 @@
 // Normal PlanManager/actual Roads UI acceptance. No fixture bypass, no world mutation outside direct tools.
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{randomUUID}=require('node:crypto');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const project=path.resolve(__dirname,'..'),root=fs.mkdtempSync(path.join(project,'target','grade-direct-e2e-')),host='127.0.0.58',port=12944,simPort=9999,address=`http://${host}:${port}/`;
-const executable=process.env.CITYBOUND_SERVER_EXE||path.join(project,'target','manager-native','release','citybound.exe');
-fs.cpSync(process.env.CITYBOUND_TEST_DIST||path.join(project,'cb_browser_ui','target','schema12-final-dist'),path.join(root,'cb_browser_ui','dist'),{recursive:true});fs.cpSync(path.join(project,'modding'),path.join(root,'modding'),{recursive:true});
-const batchTarget=Number(process.env.CITYBOUND_GRADE_BATCH_TARGET||500000);
+const executable=process.env.GENESIS_SERVER_EXE||path.join(project,'target','manager-native','release','genesis.exe');
+fs.cpSync(process.env.GENESIS_TEST_DIST||path.join(project,'cb_browser_ui','target','schema12-final-dist'),path.join(root,'cb_browser_ui','dist'),{recursive:true});fs.cpSync(path.join(project,'modding'),path.join(root,'modding'),{recursive:true});
+const batchTarget=Number(process.env.GENESIS_GRADE_BATCH_TARGET||500000);
 const save=path.join(root,'normal-grade-test-city-'+randomUUID()),marker=path.join(save,'__cb_unclean');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 function free(port){return new Promise((resolve,reject)=>{const s=net.createConnection({host,port});s.setTimeout(800);s.once('connect',()=>{s.destroy();reject(new Error('Busy test port '+port));});s.once('error',e=>e.code==='ECONNREFUSED'?resolve():reject(e));s.once('timeout',()=>{s.destroy();reject(new Error('Cannot verify port '+port));});});}
 let server,browser,page,errors=[],serial=1,networkFrames=[],oversizedReopen=0;
 async function startServer(){
  await free(port);await free(simPort);assert(fs.existsSync(executable));
- const env={...process.env};delete env.CITYBOUND_VERTICAL_FIXTURE;
+ const env={...process.env};delete env.GENESIS_VERTICAL_FIXTURE;
  const child=spawn(executable,['--mode','local','--bind',`${host}:${port}`,'--bind-sim',`${host}:${simPort}`,'--batch-msg-bytes',String(batchTarget),'--run-for-seconds','420','--managed-stdin',save],{cwd:root,windowsHide:true,env});
  const r={child,stdout:'',stderr:'',exit:null};child.stdout.on('data',d=>r.stdout+=d.toString());child.stderr.on('data',d=>r.stderr+=d.toString());r.done=new Promise((res,rej)=>{child.once('error',rej);child.once('exit',(c,s)=>{r.exit={code:c,signal:s};res(r.exit);});});
  for(let i=0;i<100;i++){if(r.exit)throw Error('server exited '+r.stdout+r.stderr);try{if((await fetch(address,{signal:AbortSignal.timeout(1000)})).ok)return r;}catch{}await delay(200);}child.kill();throw Error('scratch server did not start HTTP');
@@ -25,7 +25,7 @@ async function stopServer(label){
  server=null;
 }
 async function openPage(){
- browser=await chromium.launch({headless:true,executablePath:process.env.CITYBOUND_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});page=await browser.newPage({viewport:{width:1600,height:1000}});errors=[];networkFrames=[];page.on('pageerror',e=>errors.push(String(e)));page.on('websocket',ws=>ws.on('framereceived',ev=>{if(Buffer.isBuffer(ev.payload))networkFrames.push(ev.payload.length);}));
+ browser=await chromium.launch({headless:true,executablePath:process.env.GENESIS_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});page=await browser.newPage({viewport:{width:1600,height:1000}});errors=[];networkFrames=[];page.on('pageerror',e=>errors.push(String(e)));page.on('websocket',ws=>ws.on('framereceived',ev=>{if(Buffer.isBuffer(ev.payload))networkFrames.push(ev.payload.length);}));
  await page.route('**/*',r=>{const u=new URL(r.request().url());return u.hostname===host||u.protocol==='data:'||u.protocol==='blob:'?r.continue():r.abort();});
  await page.goto(address,{waitUntil:'domcontentloaded'});await page.locator('#roads').waitFor({state:'visible',timeout:45000});await page.waitForFunction(()=>window.cbReactApp&&window.cbRustBrowser&&window.cbReactApp.state.time.time[0]>0,null,{timeout:90000});
  if(await page.locator('.window.menu').isVisible())await page.locator('.window.menu .close-window').click();

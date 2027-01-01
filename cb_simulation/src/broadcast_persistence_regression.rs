@@ -57,7 +57,7 @@ fn setup(path: &std::path::Path, spill: Arc<Mutex<Vec<u64>>>, observed: Arc<Mute
 
 #[test]
 fn broadcast_growth_recompacts_every_actor_before_clean_remap() {
-    let path = std::env::temp_dir().join(format!("citybound-broadcast-regression-{}", uuid::Uuid::new_v4()));
+    let path = std::env::temp_dir().join(format!("genesis-broadcast-regression-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&path).unwrap();
     let spill = Arc::new(Mutex::new(Vec::new()));
     let observed = Arc::new(Mutex::new(Vec::new()));

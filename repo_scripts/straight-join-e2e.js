@@ -2,11 +2,11 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{randomUUID}=require('node:crypto');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','straight-join-e2e-'));
-const host=process.env.CITYBOUND_JOIN_TEST_HOST||'127.0.0.39',port=Number(process.env.CITYBOUND_JOIN_TEST_PORT||12859),simPort=9999,address=`http://${host}:${port}/`;
-const exe=process.env.CITYBOUND_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'citybound.exe':'citybound');
-const ui=process.env.CITYBOUND_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
+const host=process.env.GENESIS_JOIN_TEST_HOST||'127.0.0.39',port=Number(process.env.GENESIS_JOIN_TEST_PORT||12859),simPort=9999,address=`http://${host}:${port}/`;
+const exe=process.env.GENESIS_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'genesis.exe':'genesis');
+const ui=process.env.GENESIS_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
 fs.cpSync(ui,path.join(fixture,'cb_browser_ui','dist'),{recursive:true});fs.cpSync(path.join(root,'modding'),path.join(fixture,'modding'),{recursive:true});
 const save=path.join(fixture,'test-city'), marker=path.join(save,'__cb_unclean'),delay=ms=>new Promise(r=>setTimeout(r,ms));
 function free(port){return new Promise((resolve,reject)=>{const s=net.createConnection({host,port});s.setTimeout(800);s.once('connect',()=>{s.destroy();reject(new Error('Busy test port '+port));});s.once('error',e=>e.code==='ECONNREFUSED'?resolve():reject(e));s.once('timeout',()=>{s.destroy();reject(new Error('Cannot verify port '+port));});});}
@@ -69,7 +69,7 @@ function geometry(graph){return Object.fromEntries(Object.entries(graph).sort().
 async function run(){
  await free(port);await free(simPort);const server=runServer(120);let browser,page;
  try{
-  await waitReady(server);browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});
+  await waitReady(server);browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});
   const c=await pageReady(browser);page=c.page;
   await addRoad(page,[[-120,0],[0,0]]);await waitCount(page,0);console.log("First road, no cap marks");
   await addRoad(page,[[0,0],[120,0]]);await waitCount(page,1);console.log("Second road, exactly one join marker mesh");

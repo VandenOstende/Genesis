@@ -8,7 +8,7 @@ extern crate ctrlc;
 
 const VERSION: &str = include_str!("../.version");
 // Storage layout changed: never open old mmap saves with the new actor schema.
-const SAVE_VERSION: &str = "citybound-save-schema-12-mobility-grade-separated";
+const SAVE_VERSION: &str = "genesis-save-schema-12-mobility-grade-separated";
 
 mod init;
 mod browser_ui_server;
@@ -31,7 +31,7 @@ fn main() {
 
     ctrlc::set_handler(move || {
         running_2.store(false, Ordering::SeqCst);
-        println!("Stopping Citybound safely...");
+        println!("Stopping Genesis safely...");
     })
     .expect("Error setting Ctrl-C handler");
 

@@ -5,13 +5,13 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const root=path.resolve(__dirname,'..');
 const fixture=fs.mkdtempSync(path.join(root,'target','active-path-e2e-'));
-const host=process.env.CITYBOUND_ACTIVE_PATH_HOST||'127.0.0.45', http=Number(process.env.CITYBOUND_ACTIVE_PATH_PORT||12858), address='http://'+host+':'+http+'/';
+const host=process.env.GENESIS_ACTIVE_PATH_HOST||'127.0.0.45', http=Number(process.env.GENESIS_ACTIVE_PATH_PORT||12858), address='http://'+host+':'+http+'/';
 const save=path.join(fixture,'test-city'), marker=path.join(save,'__cb_unclean');
-const exe=process.env.CITYBOUND_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'citybound.exe':'citybound');
-const ui=process.env.CITYBOUND_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
+const exe=process.env.GENESIS_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'genesis.exe':'genesis');
+const ui=process.env.GENESIS_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
 fs.cpSync(ui,path.join(fixture,'cb_browser_ui','dist'),{recursive:true});
 fs.cpSync(path.join(root,'modding'),path.join(fixture,'modding'),{recursive:true});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -75,7 +75,7 @@ async function laneGraph(page){let prev=null,stable=0;for(let i=0;i<12;i++){cons
 async function activeGraph(page){return page.evaluate(()=>{const entries=Object.entries(window.cbReactApp.state.planning.master.gestures).filter(([,v])=>v?.[0]?.intent?.ActivePath).map(([id,v])=>[id,v[0].intent.ActivePath]);const paths=window.cbRustBrowser.active_path_network(entries);return {entries,paths};});}
 async function assertRoute(page,from,to,mode,expected){const actual=await page.evaluate(({from,to,mode})=>{const entries=Object.entries(window.cbReactApp.state.planning.master.gestures).filter(([,v])=>v?.[0]?.intent?.ActivePath).map(([id,v])=>[id,v[0].intent.ActivePath]);return window.cbRustBrowser.active_path_route(entries,from,to,mode);},{from,to,mode});assert.deepEqual(actual,expected);}
 async function run(){await free(http);await free(9999);const first=runServer(135);let browser,page;let foot,shared,cycle,road,before;
- try{await ready(first);browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});const c=await client(browser);page=c.page;
+ try{await ready(first);browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});const c=await client(browser);page=c.page;
   await page.locator('#roads').click();await readyTool(page);road=await draw(page,[[250,545],[465,545],[800,545]],'Road');await readyTool(page);await page.waitForFunction(()=>Array.from(window.cbReactApp.state.transport.rendering.laneAsphaltGroups.values()).some(m=>m.indices.length>0),null,{timeout:30000});await delay(1000);before=await laneGraph(page);
   await page.locator('#paths').click();await readyTool(page);await page.locator('#path-foot').waitFor({state:'visible'});foot=await draw(page,[[250,270],[450,270],[650,270]],'ActivePath','Foot');await readyTool(page);
   await page.locator('#path-shared').click();await page.waitForFunction(()=>document.querySelector('#path-shared')?.getAttribute('aria-pressed')==='true');shared=await draw(page,[[450,185],[450,430],[450,650]],'ActivePath','Shared');await readyTool(page);
@@ -90,7 +90,7 @@ async function run(){await free(http);await free(9999);const first=runServer(135
   assert.equal((await activeGraph(page)).paths.length,2);await assertRoute(page,foot,shared,'Walk',[foot,shared]);assert.deepEqual(await laneGraph(page),before);
   await page.locator('#inspection').click();await page.waitForFunction(()=>!window.cbReactApp.state.planning.currentProject);await page.screenshot({path:path.join(fixture,'active-paths-after-demolition.png')});assert.deepEqual(c.errors,[]);
   await browser.close();browser=null;page=null;await clean(first);const second=runServer(45);
-  try{await ready(second);browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});const c2=await client(browser);page=c2.page;
+  try{await ready(second);browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});const c2=await client(browser);page=c2.page;
    await page.waitForFunction(({foot,shared,cycle,road})=>{const m=window.cbReactApp.state.planning.master.gestures;return m[foot]?.[0]?.intent.ActivePath&&m[shared]?.[0]?.intent.ActivePath&&m[cycle]?.[0]?.intent==='Bulldozed'&&m[road]?.[0]?.intent.Road;},{foot,shared,cycle,road},{timeout:20000});
    assert.equal((await activeGraph(page)).paths.length,2);await assertRoute(page,foot,shared,'Walk',[foot,shared]);assert.deepEqual(await laneGraph(page),before);await page.screenshot({path:path.join(fixture,'active-paths-reopened.png')});assert.deepEqual(c2.errors,[]);await browser.close();browser=null;page=null;await clean(second);
   }finally{if(browser)await browser.close();if(second.exit===null)await clean(second);}

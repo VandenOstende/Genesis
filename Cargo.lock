@@ -296,18 +296,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "citybound"
-version = "0.3.0"
-dependencies = [
- "backtrace",
- "cb_simulation",
- "clap",
- "ctrlc",
- "rouille",
- "rust-embed-flag",
-]
-
-[[package]]
 name = "clap"
 version = "2.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -465,6 +453,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ed1e761351b56f54eb9dcd0cfaca9fd0daecf93918e1cfc01c8a3d26ee7adcd"
 dependencies = [
  "typenum",
+]
+
+[[package]]
+name = "genesis"
+version = "0.3.0"
+dependencies = [
+ "backtrace",
+ "cb_simulation",
+ "clap",
+ "ctrlc",
+ "rouille",
+ "rust-embed-flag",
 ]
 
 [[package]]

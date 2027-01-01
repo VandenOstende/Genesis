@@ -28,6 +28,13 @@ internal sealed class GenesisOptions
         string value = Environment.GetEnvironmentVariable(key);
         return String.IsNullOrEmpty(value) ? fallback : value;
     }
+    // Savegames and preferences belong to the Windows user, never to the source checkout.
+    static string UserData()
+    {
+        string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (String.IsNullOrEmpty(documents)) documents = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents");
+        return Path.Combine(documents, "Genesis");
+    }
     static bool IsInside(string full, string parent)
     {
         return Path.GetFullPath(full).StartsWith(Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
@@ -44,18 +51,18 @@ internal sealed class GenesisOptions
         }
         Func<string, string, string> option = (k, d) => values.ContainsKey(k) ? values[k] : d;
         o.Root = Path.GetFullPath(option("--root", Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", ".."))).TrimEnd(Path.DirectorySeparatorChar);
-        string selectedRuntime = option("--runtime", Env("CITYBOUND_RUNTIME", null));
+        string selectedRuntime = option("--runtime", Env("GENESIS_RUNTIME", null));
         if (String.IsNullOrEmpty(selectedRuntime)) throw new ArgumentException("Start Genesis with its Latest launcher, or specify the verified --runtime.");
         o.Runtime = Path.GetFullPath(selectedRuntime);
-        o.Schema = option("--schema", Env("CITYBOUND_SAVE_SCHEMA", "citybound-save-schema-12-mobility-grade-separated"));
-        o.Host = option("--host", Env("CITYBOUND_MANAGER_HOST", "127.0.0.18"));
-        o.Port = Int32.Parse(option("--port", Env("CITYBOUND_MANAGER_PORT", "1261")));
-        o.GamePort = Int32.Parse(option("--game-port", Env("CITYBOUND_GAME_PORT", "1260")));
-        o.Saves = Path.GetFullPath(option("--saves", Env("CITYBOUND_MANAGED_SAVES", Path.Combine(o.Root, "managed-cities"))));
-        o.Profile = Path.GetFullPath(option("--profile", Path.Combine(o.Root, "target", "genesis-desktop-profile")));
+        o.Schema = option("--schema", Env("GENESIS_SAVE_SCHEMA", "genesis-save-schema-12-mobility-grade-separated"));
+        o.Host = option("--host", Env("GENESIS_MANAGER_HOST", "127.0.0.18"));
+        o.Port = Int32.Parse(option("--port", Env("GENESIS_MANAGER_PORT", "1261")));
+        o.GamePort = Int32.Parse(option("--game-port", Env("GENESIS_GAME_PORT", "1260")));
+        o.Saves = Path.GetFullPath(option("--saves", Env("GENESIS_MANAGED_SAVES", Path.Combine(UserData(), "Saves"))));
+        o.Profile = Path.GetFullPath(option("--profile", Path.Combine(UserData(), "Settings")));
         if (!System.Text.RegularExpressions.Regex.IsMatch(o.Host, @"^127\.0\.0\.[1-9][0-9]{0,2}$") || Int32.Parse(o.Host.Split('.').Last()) > 254 || o.Port <= 1024 || o.Port >= 65536 || o.GamePort <= 1024 || o.GamePort >= 65536 || o.Port == o.GamePort || o.Port == 9999 || o.GamePort == 9999)
             throw new ArgumentException("Invalid local manager address.");
-        if (!File.Exists(Path.Combine(o.Root, "repo_scripts", "city-manager", "manager.js")) || !File.Exists(Path.Combine(o.Runtime, "citybound.exe")) || !File.Exists(Path.Combine(o.Runtime, "cb_browser_ui", "dist", "index.html")))
+        if (!File.Exists(Path.Combine(o.Root, "repo_scripts", "city-manager", "manager.js")) || !File.Exists(Path.Combine(o.Runtime, "genesis.exe")) || !File.Exists(Path.Combine(o.Runtime, "cb_browser_ui", "dist", "index.html")))
             throw new FileNotFoundException("Genesis simulation or main menu build is missing.");
         if (o.Verify)
         {
@@ -92,6 +99,8 @@ internal sealed class GenesisWindow : Form
     readonly GenesisOptions o;
     readonly WebView2 view = new WebView2();
     readonly Label loading = new Label();
+    readonly Panel splash = new Panel();
+    readonly PictureBox banner = new PictureBox();
     readonly HttpClient http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     Process manager;
@@ -117,17 +126,25 @@ internal sealed class GenesisWindow : Form
         var area = Screen.PrimaryScreen.WorkingArea;
         ClientSize = new Size(Math.Min(1500, area.Width - 48), Math.Min(900, area.Height - 70));
         MinimumSize = SizeFromClientSize(new Size(360, 440));
-        BackColor = Color.FromArgb(13, 34, 38);
+        BackColor = Color.FromArgb(0, 33, 46); // edge colour of the Genesis banner
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         loading.Text = "Starting Genesis…";
         loading.Font = new Font("Segoe UI", 18, FontStyle.Regular);
         loading.ForeColor = Color.FromArgb(239, 210, 142);
         loading.BackColor = BackColor;
-        loading.Dock = DockStyle.Fill;
+        loading.Dock = DockStyle.Bottom;
         loading.TextAlign = ContentAlignment.MiddleCenter;
+        using (var stream = typeof(GenesisWindow).Assembly.GetManifestResourceStream("Genesis.Banner.png"))
+        using (var image = Image.FromStream(stream)) banner.Image = new Bitmap(image);
+        banner.SizeMode = PictureBoxSizeMode.Zoom;
+        banner.Dock = DockStyle.Fill;
+        splash.BackColor = BackColor;
+        splash.Dock = DockStyle.Fill;
+        splash.Resize += delegate { loading.Height = Math.Max(90, splash.ClientSize.Height / 4); };
+        splash.Controls.Add(banner); splash.Controls.Add(loading);
         view.Dock = DockStyle.Fill;
         view.Visible = false;
-        Controls.Add(view); Controls.Add(loading); loading.BringToFront();
+        Controls.Add(view); Controls.Add(splash); splash.BringToFront();
         Directory.CreateDirectory(o.Profile);
         http.Timeout = TimeSpan.FromSeconds(2);
         Load += delegate { SetFullscreen(ReadFullscreenPreference(),false); };
@@ -263,9 +280,9 @@ internal sealed class GenesisWindow : Form
                 RedirectStandardOutput = true, RedirectStandardError = true
             };
             var env = start.EnvironmentVariables;
-            env["CITYBOUND_RUNTIME"] = o.Runtime; env["CITYBOUND_SAVE_SCHEMA"] = o.Schema;
-            env["CITYBOUND_MANAGER_HOST"] = o.Host; env["CITYBOUND_MANAGER_PORT"] = o.Port.ToString();
-            env["CITYBOUND_GAME_PORT"] = o.GamePort.ToString(); env["CITYBOUND_MANAGED_SAVES"] = o.Saves;
+            env["GENESIS_RUNTIME"] = o.Runtime; env["GENESIS_SAVE_SCHEMA"] = o.Schema;
+            env["GENESIS_MANAGER_HOST"] = o.Host; env["GENESIS_MANAGER_PORT"] = o.Port.ToString();
+            env["GENESIS_GAME_PORT"] = o.GamePort.ToString(); env["GENESIS_MANAGED_SAVES"] = o.Saves;
             env["PATH"] = Path.Combine(o.Root, ".rust-tools", "mingw", "mingw64", "bin") + ";" + env["PATH"];
             manager = new Process { StartInfo = start };
             manager.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) { if (e.Data != null) Log("manager: " + e.Data); };
@@ -330,7 +347,7 @@ internal sealed class GenesisWindow : Form
                 "(function(){if(window!==window.top||location.origin!==" + json.Serialize(o.Origin) + ")return;let sent=false;function check(){if(!sent&&document.getElementById('status')?.textContent==='City saved and launcher closed. Use Genesis - Latest to restart.'){sent=true;chrome.webview.postMessage('genesis-manager-cleanly-closed');}}let start=()=>{new MutationObserver(check).observe(document.body,{subtree:true,childList:true,characterData:true});check();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();})();"
             );
             initialized = true;
-            view.Visible = true; loading.Visible = false; view.BringToFront();
+            view.Visible = true; splash.Visible = false; view.BringToFront();
             core.Navigate(o.Origin + "/");
             if (o.Verify) { verifying = true; await VerifyAsync(); }
         } catch (Exception ex) { failure = ex; }
@@ -342,7 +359,7 @@ internal sealed class GenesisWindow : Form
                 else await QuitEmptyManagerAsync();
                 if (closedConfirmed || manager == null || manager.HasExited) { canClose = true; Close(); }
             } else {
-                loading.Text = ex.Message; loading.Visible = true; loading.BringToFront();
+                loading.Text = ex.Message; splash.Visible = true; splash.BringToFront();
                 if (!initialized) await QuitEmptyManagerAsync();
                 canClose = manager == null || manager.HasExited;
                 MessageBox.Show(ex.Message, "Genesis", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -363,11 +380,11 @@ internal sealed class GenesisWindow : Form
             var status = await StatusAsync();
             if (!Matches(status) || status["active"] != null || (bool)status["busy"]) return;
             string html = await http.GetStringAsync(o.Origin + "/");
-            var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"citybound-token\" content=\"([a-f0-9]{64})\"");
+            var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"genesis-token\" content=\"([a-f0-9]{64})\"");
             if (!token.Success) return;
             using (var req = new HttpRequestMessage(HttpMethod.Post, o.Origin + "/api/quit")) {
                 req.Headers.TryAddWithoutValidation("Origin", o.Origin);
-                req.Headers.TryAddWithoutValidation("X-Citybound-Token", token.Groups[1].Value);
+                req.Headers.TryAddWithoutValidation("X-Genesis-Token", token.Groups[1].Value);
                 req.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
                 var res = await http.SendAsync(req);
                 if (res.IsSuccessStatusCode) {

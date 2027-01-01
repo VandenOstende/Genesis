@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),assert=require('node:assert/strict');
-const {spawn}=require('node:child_process'),{chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {spawn}=require('node:child_process'),{chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const {buildSignalInstances,PALETTE}=require('../cb_browser_ui/src/transport_browser/signalMesh');
-const repo=path.resolve(process.env.CITYBOUND_SIGNAL_REPO||path.join(__dirname,'..')),target=fs.realpathSync(path.join(repo,'target'));
-const fixture=fs.realpathSync(process.env.CITYBOUND_SIGNAL_FIXTURE),save=path.join(fixture,'test-city'),marker=path.join(save,'__cb_unclean');
+const repo=path.resolve(process.env.GENESIS_SIGNAL_REPO||path.join(__dirname,'..')),target=fs.realpathSync(path.join(repo,'target'));
+const fixture=fs.realpathSync(process.env.GENESIS_SIGNAL_FIXTURE),save=path.join(fixture,'test-city'),marker=path.join(save,'__cb_unclean');
 assert(fixture.startsWith(target+path.sep),'Only isolated disposable target fixtures');
-assert.ok(fs.existsSync(save)&&!fs.existsSync(marker)&&fs.readFileSync(path.join(save,'__cb_version.txt'),'utf8').trim()==='citybound-save-schema-12-mobility-grade-separated');
-const exe=process.env.CITYBOUND_SERVER_EXE||path.join(repo,'target','manager-runtime-v12-traffic-dashboard','citybound.exe');
-const dist=path.resolve(process.env.CITYBOUND_SIGNAL_DIST),dst=path.join(fixture,'cb_browser_ui','dist'); if(dist!==dst)fs.cpSync(dist,dst,{recursive:true});
+assert.ok(fs.existsSync(save)&&!fs.existsSync(marker)&&fs.readFileSync(path.join(save,'__cb_version.txt'),'utf8').trim()==='genesis-save-schema-12-mobility-grade-separated');
+const exe=process.env.GENESIS_SERVER_EXE||path.join(repo,'target','manager-runtime-v12-traffic-dashboard','genesis.exe');
+const dist=path.resolve(process.env.GENESIS_SIGNAL_DIST),dst=path.join(fixture,'cb_browser_ui','dist'); if(dist!==dst)fs.cpSync(dist,dst,{recursive:true});
 fs.cpSync(path.join(repo,'modding'),path.join(fixture,'modding'),{recursive:true});
 const host='127.0.0.66',port=12964,simPort=9999,url='http://'+host+':'+port+'/',delay=ms=>new Promise(r=>setTimeout(r,ms));
 function free(p){return new Promise((resolve,reject)=>{const s=net.createConnection({host,port:p});s.setTimeout(800);s.once('connect',()=>{s.destroy();reject(Error('Busy port '+p));});s.once('error',e=>{s.destroy();e.code==='ECONNREFUSED'?resolve():reject(e);});s.once('timeout',()=>{s.destroy();reject(Error('Cannot verify port '+p));});});}
@@ -108,7 +108,7 @@ async function start(){
     for(let i=0;i<160;i++){assert(serverExit===null);if(serverLog.includes('Simulation running.'))try{if((await fetch(url,{signal:AbortSignal.timeout(1000)})).ok)return;}catch{}await delay(200);}throw Error('server startup');
 }
 async function open(){
-    browser=await chromium.launch({headless:true,executablePath:process.env.CITYBOUND_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+    browser=await chromium.launch({headless:true,executablePath:process.env.GENESIS_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
     page=await browser.newPage({viewport:{width:1920,height:1080}});page.on('pageerror',e=>errors.push(String(e)));
     await page.route('**/*',r=>{let u=new URL(r.request().url());return u.hostname===host||u.protocol==='data:'||u.protocol==='blob:'?r.continue():r.abort();});
     await page.goto(url,{waitUntil:'domcontentloaded'});await page.locator('#roads').waitFor({state:'visible',timeout:45000});
@@ -120,11 +120,11 @@ async function stop(){
     if(child&&serverExit===null){child.stdin.end();for(let i=0;i<180&&serverExit===null;i++)await delay(100);}
     if(child){fs.writeFileSync(path.join(fixture,'signal-model-native.log'),serverLog);assert.equal(serverExit,0);assert(serverLog.includes('City closed cleanly.'));assert(!fs.existsSync(marker));}
 }
-const proof={schema:'citybound-save-schema-12-mobility-grade-separated',browser:'1920x1080',nativeRuntime:exe,checks:[]};
+const proof={schema:'genesis-save-schema-12-mobility-grade-separated',browser:'1920x1080',nativeRuntime:exe,checks:[]};
 (async()=>{
  try{
-    await start();await open();if(process.env.CITYBOUND_EXPECT_BRAND){assert.equal(await page.title(),process.env.CITYBOUND_EXPECT_BRAND);assert.equal(await page.locator('#logo').textContent(),process.env.CITYBOUND_EXPECT_BRAND.toUpperCase());}const before=await graph();
-    assert.deepEqual(before,JSON.parse(fs.readFileSync(process.env.CITYBOUND_SIGNAL_BASE_GRAPH,'utf8')));
+    await start();await open();if(process.env.GENESIS_EXPECT_BRAND){assert.equal(await page.title(),process.env.GENESIS_EXPECT_BRAND);assert.equal(await page.locator('#logo').textContent(),process.env.GENESIS_EXPECT_BRAND.toUpperCase());}const before=await graph();
+    assert.deepEqual(before,JSON.parse(fs.readFileSync(process.env.GENESIS_SIGNAL_BASE_GRAPH,'utf8')));
     proof.initialGraph=Object.keys(before).length;console.log('Exact initial native lane graph',proof.initialGraph);
     let initial=await snapshot();proof.initial=verify(initial);
     assert.ok(proof.initial.mixed>0&&proof.initial.commonRed+proof.initial.commonGreen>0);

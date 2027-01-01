@@ -6,12 +6,12 @@ const source=process.argv[2] && fs.realpathSync(process.argv[2]);
 const relative=source && path.relative(fs.realpathSync(path.join(root,'target')),source);
 if(!source || !relative || path.isAbsolute(relative) || relative.startsWith('..') || !fs.existsSync(path.join(source,'__cb_version.txt')) || fs.existsSync(path.join(source,'__cb_unclean'))) throw new Error('Provide a clean disposable test city under target');
 const {mat4,vec3,vec4}=require('./modern-build/node_modules/gl-matrix');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH || 'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH || 'playwright-core');
 const work=fs.mkdtempSync(path.join(root,'target','inspection-e2e-'));
 fs.cpSync(source,path.join(work,'test-city'),{recursive:true});
 fs.cpSync(path.join(root,'cb_browser_ui','target','modern-dist'),path.join(work,'cb_browser_ui','dist'),{recursive:true});
 fs.cpSync(path.join(root,'modding'),path.join(work,'modding'),{recursive:true});
-const child=cp.spawn(path.join(root,'target/release',process.platform==='win32'?'citybound.exe':'citybound'),['--mode','local','--bind','127.0.0.4:1250','--bind-sim','127.0.0.4:9999','--run-for-seconds','35','test-city'],{cwd:work,windowsHide:true});
+const child=cp.spawn(path.join(root,'target/release',process.platform==='win32'?'genesis.exe':'genesis'),['--mode','local','--bind','127.0.0.4:1250','--bind-sim','127.0.0.4:9999','--run-for-seconds','35','test-city'],{cwd:work,windowsHide:true});
 child.stdout.on('data',x=>console.log(x.toString().trim()));child.stderr.on('data',x=>console.error(x.toString().trim()));
 const done=new Promise((res,rej)=>{child.on('error',rej);child.on('exit',res)});
 async function main(){
@@ -19,7 +19,7 @@ async function main(){
  try {
     let ready=false;for(let i=0;i<30;i++){try{let r=await fetch('http://127.0.0.4:1250/',{signal:AbortSignal.timeout(1000)});if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}
     assert.ok(ready);
-    browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});
+    browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});
     const page=await browser.newPage({viewport:{width:1920,height:1080}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto('http://127.0.0.4:1250/');

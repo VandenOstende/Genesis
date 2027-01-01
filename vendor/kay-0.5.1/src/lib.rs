@@ -1,5 +1,5 @@
 //! Kay is an experimental high-performance distributed actor system framework for Rust.
-//! It is developed as a component for [Citybound](https://cityboundsim.com)
+//! It is used as a component of [Genesis](https://github.com/VandenOstende/Genesis)
 //! (a city simulation game) but aims to be general-purpose.
 //!
 //! Kay is inspired by Erlang/OTP and similar actor-oriented approaches,

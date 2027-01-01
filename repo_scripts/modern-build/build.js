@@ -14,7 +14,7 @@ async function main() {
     const result = await esbuild.build({
         absWorkingDir: ui,
         alias: Object.fromEntries(['react','react-dom','antd','gl-matrix','immutability-helper','monet','mousetrap','react-container-dimensions','stacktrace-js'].map(name => [name, path.join(__dirname, 'node_modules', name)])),
-        entryPoints: { 'citybound-modern': 'src/citybound.tsx', 'main-modern': 'main.less', 'modern-ui': 'modern-ui.css' },
+        entryPoints: { 'genesis-modern': 'src/genesis.tsx', 'main-modern': 'main.less', 'modern-ui': 'modern-ui.css' },
         outdir: output,
         bundle: true,
         platform: 'browser',
@@ -25,7 +25,7 @@ async function main() {
         assetNames: 'assets/[name]-[hash]',
         metafile: true,
         plugins: [{
-            name: 'citybound-less-and-wasm',
+            name: 'genesis-less-and-wasm',
             setup(build) {
                 build.onLoad({filter: /\.less$/}, async args => {
                     let source = await fs.readFile(args.path, 'utf8');
@@ -49,13 +49,16 @@ async function main() {
     html = html.replace(/GENESIS_RELEASE_VERSION/g,release.version);
     await fs.writeFile(path.join(output,'genesis-release.json'),JSON.stringify(release,null,2)+'\n');
     const { repoName, DEFAULT_REPOSITORY } = require(path.join(ui, 'src/githubStatus'));
-    const githubRepository = repoName(process.env.CITYBOUND_GITHUB_REPOSITORY || DEFAULT_REPOSITORY);
+    const githubRepository = repoName(process.env.GENESIS_GITHUB_REPOSITORY || DEFAULT_REPOSITORY);
     html = html.replace('window.cbversion =', 'window.cbGithubRepository = ' + JSON.stringify(githubRepository) + '; window.cbversion =');
-    html = html.replace('href="main.less"', 'href="main-modern.css"').replace('src="./src/citybound.tsx"', 'src="citybound-modern.js"');
+    html = html.replace('href="main.less"', 'href="main-modern.css"').replace('src="./src/genesis.tsx"', 'src="genesis-modern.js"');
     // Keep HTML replacement tokens expected by the native server.
-    if (!html.includes('CB_VERSION') || html.includes('main.less') || html.includes('src="./src/citybound.tsx"')) throw new Error('Unexpected index template');
+    if (!html.includes('CB_VERSION') || html.includes('main.less') || html.includes('src="./src/genesis.tsx"')) throw new Error('Unexpected index template');
     await fs.copyFile(wasm, path.join(output, 'cb_browser_ui.wasm'));
     for (const name of ['Comfortaa-OFL.txt','Inter-OFL.txt']) await fs.copyFile(path.join(ui,'assets','nacre',name),path.join(output,'assets',name));
+    // Favicon keeps the unhashed path used in index.html.
+    await fs.mkdir(path.join(output,'assets','branding'), {recursive:true});
+    await fs.copyFile(path.join(ui,'assets','branding','genesis-icon.png'), path.join(output,'assets','branding','genesis-icon.png'));
     await fs.writeFile(path.join(output, 'index.html'), html);
     console.log('Built modern browser assets:', Object.keys(result.metafile.outputs).length, 'outputs, Node', process.version);
 }

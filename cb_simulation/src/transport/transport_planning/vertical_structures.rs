@@ -1,5 +1,5 @@
 //! Real visual structural geometry from accepted native road sections.
-//! Citybound is a flat world; terrain slab/cutouts hide underground roads
+//! Genesis is a flat world; terrain slab/cutouts hide underground roads
 //! except the explicitly modelled open approaches. No collision actors are
 //! invented: pier footprints are checked against actual ground road area.
 use super::*;

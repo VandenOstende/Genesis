@@ -1,4 +1,4 @@
-name: Build Citybound
+name: Build Genesis
 
 on:
   push:

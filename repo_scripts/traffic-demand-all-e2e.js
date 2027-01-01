@@ -3,7 +3,7 @@ const root=path.resolve(__dirname,'..'),{parseTrace}=require('./traffic-demand-t
 const configs=[['baseline','127.0.0.20',1265],['low','127.0.0.21',1266],['high','127.0.0.22',1267]];
 const jobs=configs.map(([mode,host,port])=>new Promise((resolve,reject)=>{
  let output=''; const log=fs.createWriteStream(path.join(root,`demand-${mode}-e2e-v2.log`));
- const child=spawn(process.execPath,[path.join(__dirname,'traffic-demand-e2e.js'),mode],{cwd:root,windowsHide:true,env:{...process.env,CITYBOUND_DEMAND_TEST_HOST:host,CITYBOUND_DEMAND_TEST_PORT:String(port)}});
+ const child=spawn(process.execPath,[path.join(__dirname,'traffic-demand-e2e.js'),mode],{cwd:root,windowsHide:true,env:{...process.env,GENESIS_DEMAND_TEST_HOST:host,GENESIS_DEMAND_TEST_PORT:String(port)}});
  for(const source of [child.stdout,child.stderr])source.on('data',d=>{output+=d;log.write(d);process.stdout.write(mode+': '+d);});
  child.once('error',reject);child.once('exit',code=>{log.end();resolve([mode,code,output]);});
 }));

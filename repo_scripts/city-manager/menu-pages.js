@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 (()=>{
- const $=id=>document.getElementById(id), schema=window.CityboundSettingsSchema;
- const CHANNEL='citybound-settings-v1', PREF_KEY='citybound-manager-preferences-v1';
+ const $=id=>document.getElementById(id), schema=window.GenesisSettingsSchema;
+ const CHANNEL='genesis-settings-v1', PREF_KEY='genesis-manager-preferences-v1';
  const specs=schema.getSpecs(navigator.platform); let current=null,connected=false,applied=null,graphicsCapable=false,hasSaved=false,prefs;
  const frame=()=>$('game-frame');
+ // Settings saved under a previous product name are moved once to the current key.
+ try{const old=Object.keys(localStorage).find(k=>k!==PREF_KEY&&k.endsWith('-manager-preferences-v1'));if(old){if(localStorage.getItem(PREF_KEY)===null)localStorage.setItem(PREF_KEY,localStorage.getItem(old));localStorage.removeItem(old);}}catch(_){}
  try{const item=localStorage.getItem(PREF_KEY);hasSaved=item!==null;prefs=schema.settings(JSON.parse(item||'null'),specs);}catch(_){prefs=schema.settings(null,specs);}
  function write(){hasSaved=true;try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs));}catch(_){$('settings-status').textContent='Storage not available; preferences apply for this session only.';}}
  function gameOrigin(){try{return current?.active?.ready?new URL(current.active.gameUrl).origin:null;}catch(_){return null;}}
@@ -101,7 +103,7 @@
  document.querySelectorAll('[data-section]').forEach(tab=>tab.addEventListener('click',()=>show(tab.dataset.section)));
  $('open-settings').onclick=()=>{show('settings');};
  $('reset-settings').onclick=()=>{prefs=schema.settings(null,specs);write();refreshFields();send('update');status();resetWindowMode();};
- $('reconnect-settings').onclick=()=>{if(!connected||!gameOrigin())return;window.reconnectCityboundGame?.();};
+ $('reconnect-settings').onclick=()=>{if(!connected||!gameOrigin())return;window.reconnectGenesisGame?.();};
  function resetConnection(){connected=false;applied=null;graphicsCapable=false;status();}
  window.addEventListener('message',event=>{
    const origin=gameOrigin();if(!origin||event.origin!==origin||event.source!==frame().contentWindow||event.data?.channel!==CHANNEL||event.data.type!=='hello')return;
@@ -111,7 +113,7 @@
  });
  function render(next){
    const oldOrigin=gameOrigin();current=next;const nextOrigin=gameOrigin();if(oldOrigin&&!nextOrigin)resetConnection();
-   const repo=typeof next.repository==='string'&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(next.repository)?next.repository:'citybound/citybound';
+   const repo=typeof next.repository==='string'&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(next.repository)?next.repository:'VandenOstende/Genesis';
    $('github-repository').textContent=repo;$('github-repository').href='https://github.com/'+repo;
    const release=next.active?next.active.releaseVersion:next.releaseVersion;
    const version=typeof release==='string'&&/^0\.(0|[1-9]\d*)\.(0|[1-9]\d*)-alpha\.[1-9]\d*$/.test(release)?'v'+release:null;
@@ -122,7 +124,7 @@
  $('github-check').onclick=async()=>{
    const button=$('github-check'),result=$('github-result');button.disabled=true;button.textContent='Checking GitHub…';
    try{
-     const reply=await fetch('/api/github-status',{method:'POST',headers:{'X-Citybound-Token':document.querySelector('meta[name=citybound-token]').content}});
+     const reply=await fetch('/api/github-status',{method:'POST',headers:{'X-Genesis-Token':document.querySelector('meta[name=genesis-token]').content}});
      const info=await reply.json();if(!reply.ok)throw Error(info.error||'GitHub unavailable.');
      result.replaceChildren();const para=text=>{const p=document.createElement('p');p.textContent=text;result.append(p);};
      para('Latest published release: '+(info.release?.tag||'No published release returned'));
@@ -132,5 +134,5 @@
  };
  settingsFields();
  show('credits');
- window.CityboundMenuPages={show,render,resetConnection};
+ window.GenesisMenuPages={show,render,resetConnection};
 })();

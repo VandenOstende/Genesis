@@ -12,4 +12,4 @@ The direct construction tools include independent Foot (1.8 m), Cycle (2.6 m) an
 
 These are actual path geometries and native mode graph accessibility, not a population of animated walking or cycling agents. Real member trips, travel mode selection, pedestrian-specific traffic phases and vehicle parking occupancy remain in ROADMAP.md.
 
-The combined parking and active-path actor structure uses a new save schema, `citybound-save-schema-10-parking-active-paths-queuefix` (the first internal schema-10 fixture was not promoted). Older schema-8 and older schema-4 cities must use their exact compatible runtimes; no automatic migration is claimed.
+The combined parking and active-path actor structure uses a new save schema, `genesis-save-schema-10-parking-active-paths-queuefix` (the first internal schema-10 fixture was not promoted). Older schema-8 and older schema-4 cities must use their exact compatible runtimes; no automatic migration is claimed.

@@ -2,19 +2,19 @@
 (function(root,factory){
  const api=factory();
  if(typeof module==='object'&&module.exports)module.exports=api;
- else root.CityboundManagedSave=api;
+ else root.GenesisManagedSave=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  'use strict';
- const CHANNEL='citybound-prepare-save-v1';
+ const CHANNEL='genesis-prepare-save-v1';
  const requestIdOk=value=>typeof value==='string'&&/^[a-f0-9-]{32,64}$/.test(value);
  function needsPrepare(schema){
-  const match=typeof schema==='string'&&schema.match(/^citybound-save-schema-(\d+)-/);
+  const match=typeof schema==='string'&&schema.match(/^genesis-save-schema-(\d+)-/);
   return !!match&&Number(match[1])>=8;
  }
  function prepareFrame(win,frame,gameUrl,timeout=15000,retryMs=250){
   let origin;try{origin=new URL(gameUrl).origin;}catch(_){return Promise.reject(Error('Game origin unavailable. Retry saving.'));}
   const child=frame.contentWindow;
-  if(!child||frame.getAttribute('src')!==gameUrl+'#citybound-manager='+encodeURIComponent(win.location.origin))
+  if(!child||frame.getAttribute('src')!==gameUrl+'#genesis-manager='+encodeURIComponent(win.location.origin))
    return Promise.reject(Error('Game not ready for a safe save. Return to your city and retry.'));
   const requestId=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
   const send=type=>child.postMessage({channel:CHANNEL,type,requestId},origin);

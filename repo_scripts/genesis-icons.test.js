@@ -16,12 +16,12 @@ test('all fifteen former Icons8 controls have independent local SVG replacements
   const legacy=path.join(ui,'assets','icons');
   assert(!fs.existsSync(legacy)||fs.readdirSync(legacy).every(n=>!n.startsWith('icons8-')));
 });
-test('Genesis icon attribution matches the new assets while preserving original authorship',()=>{
+test('Genesis icon attribution matches the new assets and names the project owner',()=>{
   const overlay=fs.readFileSync(path.join(ui,'src','menu.tsx'),'utf8');
   const menu=fs.readFileSync(path.join(__dirname,'city-manager','index.html'),'utf8');
   for(const html of [overlay,menu]){
     assert(html.includes('Genesis uses its own icon set.'));
-    assert(html.includes('Anselm Eickhoff')&&html.includes('AGPL-3.0'));
+    assert(html.includes('Kevin Vanden Ostende')&&html.includes('AGPL-3.0'));
     assert(!html.includes('Icons by icons8.com.'));
   }
 });

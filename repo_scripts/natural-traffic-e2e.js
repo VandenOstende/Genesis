@@ -6,13 +6,13 @@ const net=require('node:net');
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {randomUUID}=require('node:crypto');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH || 'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH || 'playwright-core');
 const root=path.resolve(__dirname,'..');
 const fixture=fs.mkdtempSync(path.join(root,'target','natural-traffic-e2e-'));
-const host=process.env.CITYBOUND_TRAFFIC_TEST_HOST||'127.0.0.13', port=Number(process.env.CITYBOUND_TRAFFIC_TEST_PORT||1260), simPort=9999;
+const host=process.env.GENESIS_TRAFFIC_TEST_HOST||'127.0.0.13', port=Number(process.env.GENESIS_TRAFFIC_TEST_PORT||1260), simPort=9999;
 const address=`http://${host}:${port}/`;
-const exe=process.env.CITYBOUND_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'citybound.exe':'citybound');
-const ui=process.env.CITYBOUND_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
+const exe=process.env.GENESIS_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'genesis.exe':'genesis');
+const ui=process.env.GENESIS_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
 fs.cpSync(ui,path.join(fixture,'cb_browser_ui','dist'),{recursive:true});
 fs.cpSync(path.join(root,'modding'),path.join(fixture,'modding'),{recursive:true});
 const save=path.join(fixture,'test-city'), marker=path.join(save,'__cb_unclean');
@@ -62,7 +62,7 @@ async function run(){
   {id:randomUUID(),corners:[[0,-180],[180,-180]]}, {id:randomUUID(),corners:[[180,180],[360,180]]}];
  try{
   await waitReady(server);
-  browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});
+  browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});
   const page=await browser.newPage({viewport:{width:1920,height:1080}}),errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error('Browser error:',e.message);});
   await page.goto(address,{waitUntil:'domcontentloaded'});

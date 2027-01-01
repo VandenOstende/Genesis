@@ -1,6 +1,6 @@
-# Genesis — Citybound revival roadmap
+# Genesis — roadmap
 
-Last reviewed: 2027-01-01. This roadmap distinguishes verified features in the playable build from isolated prototypes and future work. The project remains independent, open source under GNU AGPL-3.0, free to play by intention, and not yet a public revival release.
+Last reviewed: 2027-01-01. This roadmap distinguishes verified features in the playable build from isolated prototypes and future work. The project remains independent, open source under GNU AGPL-3.0, free to play by intention, and not yet a public release.
 
 See [the handover](docs/OVERDRACHT.md) for the latest P5 market and parking experiment, test commands and remaining gates before Alpha 3.
 
@@ -14,7 +14,7 @@ See [the handover](docs/OVERDRACHT.md) for the latest P5 market and parking expe
 - [x] Household and business demand creates real trips according to actual population and economic activity; controlled comparable-city tests.
 - [x] Industrial zoning supports Mills and Bakeries, and the original market callbacks and ingredient consumption produce genuine supply trips.
 - [x] Named savegames with verified clean stop, reload and save-and-continue; previous versions protected by matching, separate runtimes.
-- [x] Independent Credits start screen, Project Revivor KVO monogram, locally bundled Nacre Comfortaa and Inter fonts and their licenses.
+- [x] Independent Credits start screen, project owner KVO monogram, locally bundled Nacre Comfortaa and Inter fonts and their licenses.
 - [x] Straight connection marking overlay proven on actual native geometry: exact 16-lane graph and route before/after, intentional T/X gaps preserved.
 
 ## P0 — finish the current interaction and network update
@@ -46,7 +46,7 @@ See [the handover](docs/OVERDRACHT.md) for the latest P5 market and parking expe
 
 ## Release and compatibility
 
-- [ ] Preserve every original authorship and third-party license notice; keep source and build instructions available under AGPL-3.0, font notices included. No patron/donation solicitation in the revival.
+- [ ] Preserve contributor authorship and every third-party license notice; keep source and build instructions available under AGPL-3.0, font notices included. No patron/donation solicitation.
 - [ ] Keep one Latest launcher pointing at the verified runtime. Existing save schemas use matching runtimes; never rewrite markers or open incompatible mmap saves. A future logical migration must be tested separately on disposable copies.
 - [ ] Complete extended English README and screenshots with precise test results and limitations. Consolidate local changes; publish only once the final update and GitHub destination are approved.
 

@@ -50,8 +50,8 @@ script:
   - npm run build-browser
   - npm run build-server-bundle
   - cd target/release/
-  - if [[ "$TRAVIS_OS_NAME" == "linux" ]]; then mv citybound citybound-$(cat ../../.version) && tar -pczf citybound-$(cat ../../.version)-linux.tar.gz citybound-$(cat ../../.version) && mv citybound-$(cat ../../.version)-linux.tar.gz ../.. ; fi
-  - if [[ "$TRAVIS_OS_NAME" == "osx" ]]; then mv citybound citybound-$(cat ../../.version).command && zip citybound-$(cat ../../.version)-osx.zip citybound-$(cat ../../.version).command  && mv citybound-$(cat ../../.version)-osx.zip ../.. ; fi
-  - if [[ "$TRAVIS_OS_NAME" == "windows" ]]; then mv citybound.exe ../../citybound-$(cat ../../.version)-windows-travis.exe ; fi
+  - if [[ "$TRAVIS_OS_NAME" == "linux" ]]; then mv genesis genesis-$(cat ../../.version) && tar -pczf genesis-$(cat ../../.version)-linux.tar.gz genesis-$(cat ../../.version) && mv genesis-$(cat ../../.version)-linux.tar.gz ../.. ; fi
+  - if [[ "$TRAVIS_OS_NAME" == "osx" ]]; then mv genesis genesis-$(cat ../../.version).command && zip genesis-$(cat ../../.version)-osx.zip genesis-$(cat ../../.version).command  && mv genesis-$(cat ../../.version)-osx.zip ../.. ; fi
+  - if [[ "$TRAVIS_OS_NAME" == "windows" ]]; then mv genesis.exe ../../genesis-$(cat ../../.version)-windows-travis.exe ; fi
   - cd ../..
   - if [[ "$TRAVIS_OS_NAME" == "linux" ]]; then npm run lint-check ; fi

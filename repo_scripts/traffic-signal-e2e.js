@@ -2,11 +2,11 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{randomUUID}=require('node:crypto');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','signal-route-e2e-'));
-const host=process.env.CITYBOUND_SIGNAL_TEST_HOST||'127.0.0.13',port=Number(process.env.CITYBOUND_SIGNAL_TEST_PORT||1260),simPort=9999,address=`http://${host}:${port}/`;
-const exe=process.env.CITYBOUND_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'citybound.exe':'citybound');
-const ui=process.env.CITYBOUND_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
+const host=process.env.GENESIS_SIGNAL_TEST_HOST||'127.0.0.13',port=Number(process.env.GENESIS_SIGNAL_TEST_PORT||1260),simPort=9999,address=`http://${host}:${port}/`;
+const exe=process.env.GENESIS_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'genesis.exe':'genesis');
+const ui=process.env.GENESIS_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
 fs.cpSync(ui,path.join(fixture,'cb_browser_ui','dist'),{recursive:true});fs.cpSync(path.join(root,'modding'),path.join(fixture,'modding'),{recursive:true});
 const save=path.join(fixture,'test-city'), marker=path.join(save,'__cb_unclean'),delay=ms=>new Promise(r=>setTimeout(r,ms));
 function free(port){return new Promise((resolve,reject)=>{const s=net.createConnection({host,port});s.setTimeout(800);s.once('connect',()=>{s.destroy();reject(new Error('Busy test port '+port));});s.once('error',e=>e.code==='ECONNREFUSED'?resolve():reject(e));s.once('timeout',()=>{s.destroy();reject(new Error('Cannot verify port '+port));});});}
@@ -41,7 +41,7 @@ async function run(){
  const existing={id:randomUUID(),corners:[[-180,0],[180,0]]};
  const added=[{id:randomUUID(),corners:[[0,-180],[0,0]]},{id:randomUUID(),corners:[[100,-180],[100,180]]}];
  try{
-  await waitReady(server);browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});const {page,errors}=await pageReady(browser);
+  await waitReady(server);browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});const {page,errors}=await pageReady(browser);
   await page.locator('#planning').click();await newProject(page);await plan(page,[existing]);
   await page.waitForFunction(()=>window.cbReactApp.state.transport.rendering.laneAsphaltGroups.size>0);
   const baseGraph=await lanes(page,2);console.log('First committed street native lanes',Object.keys(baseGraph).length);
@@ -90,7 +90,7 @@ async function run(){
   assert.ok(tripObservations.some(c=>c.intersection)||connection.route.length>=3,'Expected real intersection connector in verified route');
   assert.deepEqual(errors,[]);
   await browser.close();browser=null;await waitClean(server);
-  const reopen=runServer(28);await waitReady(reopen);browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});const restored=await pageReady(browser);
+  const reopen=runServer(28);await waitReady(reopen);browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});const restored=await pageReady(browser);
   await restored.page.locator('#planning').click();await restored.page.waitForFunction(ids=>ids.every(id=>window.cbReactApp.state.planning.master.gestures?.[id]?.[0].intent.Road),[existing.id,...added.map(r=>r.id)],{timeout:15000});
   await restored.page.waitForFunction(()=>window.cbReactApp.state.transport.rendering.signalStates.length>3,null,{timeout:15000});
   const restoredGraph=await lanes(restored.page,10);assert.ok(chooseTPath(restoredGraph),'T graph survives clean reopen');

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-const DEFAULT_REPOSITORY = 'citybound/citybound';
+const DEFAULT_REPOSITORY = 'VandenOstende/Genesis';
 function repoName(value) {
     if (typeof value !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value) || value.split('/').some(part => part === '.' || part === '..')) {
         throw new Error('Invalid GitHub repository');

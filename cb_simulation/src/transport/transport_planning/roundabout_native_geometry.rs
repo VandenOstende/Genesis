@@ -1,4 +1,4 @@
-//! Native-geometry draft using the same Descartes primitives as Citybound.
+//! Native-geometry draft using the same Descartes primitives as Genesis.
 //! NOT registered in CBGestureIntent, CBPrototypeKind, construction or UI.
 //! `Id` is the caller's exact native PrototypeID; standalone tests use u64.
 use descartes::{P2,V2,LinePath,ArcLinePath,ClosedLinePath,Area,Band,AreaEmbedding,AreaFilter,Intersect,WithUniqueOrthogonal,Segment};

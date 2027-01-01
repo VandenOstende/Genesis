@@ -4,13 +4,14 @@ import { Toolbar } from './toolbar';
 import { Settings } from './settings';
 import { Tabs } from 'antd';
 import kvoMonogram from '../assets/nacre/kvo-monogram-light.svg';
-import { ToToolPortal, ToWindowPortal } from './citybound';
+import genesisBanner from '../assets/branding/genesis-banner.png';
+import { ToToolPortal, ToWindowPortal } from './genesis';
 
 import { DEFAULT_REPOSITORY, repoName, loadGithubStatus } from './githubStatus';
 const TabPane = Tabs.TabPane;
 
 function GenesisLogo() {
-    return <div className="genesis-wordmark" role="img" aria-label="Genesis">GENESIS</div>;
+    return <img className="genesis-banner" src={genesisBanner} alt="Genesis" />;
 }
 
 function GithubStatus() {
@@ -85,28 +86,28 @@ export default function MainMenu(props: { state, setState, settingSpecs }) {
                         </section>
                         <GithubStatus />
                         <h3>Getting started</h3>
-                        <p>Open the Tutorial tab for controls and planning tips. Genesis is an independent open-source continuation of Citybound, originally created by Anselm Eickhoff and contributors.</p>
+                        <p>Open the Tutorial tab for controls and planning tips. Genesis is an open-source city simulation.</p>
                         <div className="cb-menu-links">
-                            <a href="https://github.com/citybound/citybound" target="_blank" rel="noopener noreferrer">Original Citybound source</a>
-                            <a href="https://github.com/citybound/citybound/issues" target="_blank" rel="noopener noreferrer">Upstream issues</a>
-                            <a href="https://github.com/citybound/citybound/blob/master/LICENSE.txt" target="_blank" rel="noopener noreferrer">AGPL-3.0 license</a>
+                            <a href="https://github.com/VandenOstende/Genesis" target="_blank" rel="noopener noreferrer">Source code</a>
+                            <a href="https://github.com/VandenOstende/Genesis/issues" target="_blank" rel="noopener noreferrer">Report an issue</a>
+                            <a href="https://github.com/VandenOstende/Genesis/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">AGPL-3.0 license</a>
                         </div>
                     </TabPane>
                     <TabPane tab="Credits" key="credits">
                         <GenesisLogo />
-                        <p>Independent open-source continuation of Citybound.</p>
+                        <p>An open-source living city simulation.</p>
                         <section className="cb-contributor-credit">
                             <img className="cb-revivor-monogram" src={kvoMonogram} alt="KVO monogram" />
-                            <h4>Project Revivor</h4>
+                            <h4>Project owner</h4>
                             <p><strong>Kevin Vanden Ostende</strong></p>
-                            <p>Independent development and modernization.</p>
+                            <p>Design and development.</p>
                             <p><a href="mailto:kevin@vandenostende.net">kevin@vandenostende.net</a></p>
                         </section>
                         <h4>Open-source commitment</h4>
-                        <p>Free to play and open source under <a href="https://github.com/citybound/citybound/blob/master/LICENSE.txt">GNU AGPL-3.0</a>. Modified 2026–2027. Provided without warranty.</p>
-                        <h4>Original authorship &amp; attribution</h4>
-                        <p>Original Citybound developer: <strong>Anselm Eickhoff</strong> (ae play), and upstream contributors. Genesis uses its own icon set.</p>
-                        <p>Original copyright and third-party license notices remain intact. This is an independent continuation.</p>
+                        <p>Free to play and open source under <a href="https://github.com/VandenOstende/Genesis/blob/main/LICENSE.txt">GNU AGPL-3.0</a>. Provided without warranty.</p>
+                        <h4>Contributors &amp; licenses</h4>
+                        <p>With contributions from the open-source community, listed in the Git history. Genesis uses its own icon set.</p>
+                        <p>Contributions and third-party components keep their own license terms.</p>
                     </TabPane>
                     <TabPane tab="Tutorial" key="tutorial">
                         <p>Please note that this tutorial is super bare-bones, but it should get you going.</p>

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Run against an ISOLATED, disposable Citybound livebuild (127.0.0.2).
+// Run against an ISOLATED, disposable Genesis livebuild (127.0.0.2).
 // The script intentionally rejects the user's primary simulation at 127.0.0.1.
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.CITYBOUND_PLAYWRIGHT_PATH || 'playwright-core');
-const address = process.env.CITYBOUND_TEST_URL || 'http://127.0.0.2:1246/';
+const { chromium } = require(process.env.GENESIS_PLAYWRIGHT_PATH || 'playwright-core');
+const address = process.env.GENESIS_TEST_URL || 'http://127.0.0.2:1246/';
 if (new URL(address).hostname !== '127.0.0.2') throw new Error('Use a separate loopback test server at 127.0.0.2.');
-const browserPath = process.env.CITYBOUND_BROWSER_PATH;
+const browserPath = process.env.GENESIS_BROWSER_PATH;
 async function run() {
     const browser = await chromium.launch({ headless: true, ...(browserPath ? { executablePath: browserPath } : {}) });
     try {

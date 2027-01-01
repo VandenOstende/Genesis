@@ -140,7 +140,7 @@ Promise.resolve(rustModule && rustModule.default ? rustModule.default : rustModu
         if(e.source===window.parent&&e.origin===focusOrigin&&e.data?.channel==='genesis-input-v1'&&e.data?.type==='reset')window.dispatchEvent(new Event('genesis-input-reset'));
     });
 
-    class CityboundReactApp extends React.Component {
+    class GenesisReactApp extends React.Component {
         renderer: React.RefObject<Monet>;
         state: SharedState;
         boundSetState: SetSharedState;
@@ -261,7 +261,7 @@ Promise.resolve(rustModule && rustModule.default ? rustModule.default : rustModu
         }
     }
 
-    window.cbReactApp = ReactDOM.render(<CityboundReactApp />, document.getElementById('layers-root'));
+    window.cbReactApp = ReactDOM.render(<GenesisReactApp />, document.getElementById('layers-root'));
 
     cbRustBrowser.start();
 });

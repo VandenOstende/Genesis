@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const {config,createManager}=require('./city-manager/manager');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','focus-e2e-'));
-const runtime=process.env.CITYBOUND_TEST_MANAGER_RUNTIME||path.join(root,'target',process.env.CITYBOUND_FOCUS_BASELINE==='1'?'manager-runtime-v12-genesis-alpha-1':'manager-runtime-v12-genesis-alpha-2');
-const cfg=config({...process.env,CITYBOUND_MANAGER_HOST:'127.0.0.62',CITYBOUND_MANAGER_PORT:'13163',CITYBOUND_GAME_PORT:'13162',CITYBOUND_RUNTIME:runtime,CITYBOUND_SAVE_SCHEMA:'citybound-save-schema-12-mobility-grade-separated',CITYBOUND_MANAGED_SAVES:path.join(fixture,'cities')});
+const runtime=process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target',process.env.GENESIS_FOCUS_BASELINE==='1'?'manager-runtime-v12-genesis-alpha-1':'manager-runtime-v12-genesis-alpha-2');
+const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.62',GENESIS_MANAGER_PORT:'13163',GENESIS_GAME_PORT:'13162',GENESIS_RUNTIME:runtime,GENESIS_SAVE_SCHEMA:'genesis-save-schema-12-mobility-grade-separated',GENESIS_MANAGED_SAVES:path.join(fixture,'cities')});
 (async()=>{
  const manager=createManager(cfg);await new Promise((resolve,reject)=>{manager.server.once('error',reject);manager.server.listen(cfg.port,cfg.host,resolve);});
  let browser;
  try{
-  browser=await chromium.launch({headless:true,executablePath:process.env.CITYBOUND_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  browser=await chromium.launch({headless:true,executablePath:process.env.GENESIS_BROWSER_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1500,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(cfg.origin+'/');await page.locator('#page-credits').waitFor();
   await page.locator('[data-section=settings]').click();await page.locator('#graphics-preset').selectOption('performance');
@@ -25,7 +25,7 @@ const cfg=config({...process.env,CITYBOUND_MANAGER_HOST:'127.0.0.62',CITYBOUND_M
   await page.mouse.click(780,480);await f.evaluate(()=>window.focus());await page.keyboard.down('Alt');await f.waitForFunction(()=>cbReactApp.state.camera.rotating===true);
   await f.evaluate(()=>window.dispatchEvent(new Event('blur')));
   let after=await state();console.log('After Alt keydown then blur, no keyup:',JSON.stringify(after));
-  if(process.env.CITYBOUND_FOCUS_BASELINE==='1'){assert.equal(after.rotating,true,'baseline must exhibit stuck Alt');console.log('REPRODUCED baseline sticky modifier',fixture);await page.keyboard.up('Alt');return;}
+  if(process.env.GENESIS_FOCUS_BASELINE==='1'){assert.equal(after.rotating,true,'baseline must exhibit stuck Alt');console.log('REPRODUCED baseline sticky modifier',fixture);await page.keyboard.up('Alt');return;}
   assert.equal(after.rotating,false);
   // Release occurs outside game: return with no held keys; synthetic keyup below cleans Playwright state only.
   await page.keyboard.up('Alt');let before=await state();await page.mouse.move(840,510);await stable(before);

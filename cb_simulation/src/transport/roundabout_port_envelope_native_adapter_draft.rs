@@ -1,5 +1,5 @@
 //! UNREGISTERED native roundabout port-envelope adapter contract. These are
-//! concrete existing Citybound types and hook signatures; no actor setup,
+//! concrete existing Genesis types and hook signatures; no actor setup,
 //! schema change, actual grant service or ordinary traffic change is activated.
 use cb_planning::{GestureID,StepID,PrototypeID};
 use cb_planning::plan_manager::ProjectID;

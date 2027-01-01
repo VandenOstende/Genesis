@@ -29,7 +29,7 @@ function decodeMetadata(text) {
     return JSON.parse(Buffer.from(hex, 'hex').toString('utf8'));
 }
 function runtimeDirectory() {
-    if (process.env.CITYBOUND_STDWEB_RUNTIME) return path.resolve(process.env.CITYBOUND_STDWEB_RUNTIME);
+    if (process.env.GENESIS_STDWEB_RUNTIME) return path.resolve(process.env.GENESIS_STDWEB_RUNTIME);
     const data = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--manifest-path', path.join(ui, 'Cargo.toml'), '--locked'], {encoding:'utf8',maxBuffer:16*1024*1024}));
     const pkg = data.packages.find(p => p.name === 'stdweb-internal-runtime' && p.version === '0.1.5');
     if (!pkg) throw new Error('Pinned stdweb runtime not found');
@@ -89,7 +89,7 @@ function generate() {
         const body = metadata.result===null ? call+';' : 'return '+conversion(metadata.result,call)+';';
         wrappers.push('Module.exports['+JSON.stringify(metadata.name)+']=function('+args.join(',')+'){refreshMemory();'+body+'};');
     }
-    if (!wrappers.some(s=>s.includes('"start"'))) throw Error('Citybound start function missing');
+    if (!wrappers.some(s=>s.includes('"start"'))) throw Error('Genesis start function missing');
     const runtime = runtimeDirectory();
     const runtimeSource = ['runtime.js','runtime_wasm.js'].map(file=>fs.readFileSync(path.join(runtime,'src',file),'utf8')).join('\n');
     const text = `/* Generated bridge. stdweb-internal-runtime 0.1.5 runtime source under MIT/Apache-2.0, used unchanged. */
@@ -115,7 +115,7 @@ module.exports = (async function() {
     ${runtimeSource}
     const imports={env:{${env.join(',\n')}}};
     const response=await fetch('cb_browser_ui.wasm',{credentials:'same-origin'});
-    if(!response.ok) throw Error('Cannot load Citybound WASM: '+response.status);
+    if(!response.ok) throw Error('Cannot load Genesis WASM: '+response.status);
     const result=await WebAssembly.instantiate(await response.arrayBuffer(),imports);
     instance=result.instance;
     Module.instance=instance;
@@ -125,7 +125,7 @@ module.exports = (async function() {
     refreshMemory();
     ${wrappers.join('\n')}
     ${symbols.has('main')?'instance.exports.main();':''}
-    console.log("Finished loading stable-Rust Citybound wasm");
+    console.log("Finished loading stable-Rust Genesis wasm");
     return Module.exports;
 }());
 `;

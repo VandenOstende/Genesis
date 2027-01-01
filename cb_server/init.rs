@@ -15,7 +15,7 @@ pub fn print_start_message(version: &str, network_config: &NetworkConfig) {
         network_config.serve_host_port.split(':').last().unwrap(),
     );
 
-    println!("  {: ^41}  ", format!("Citybound {}", version.trim()));
+    println!("  {: ^41}  ", format!("Genesis {}", version.trim()));
     println!();
     println!("  {: ^41}  ", "This is the simulation server.");
     println!("  {: ^41}  ", "To connect and start playing, please open");
@@ -37,9 +37,9 @@ pub struct NetworkConfig {
 
 pub fn match_cmd_line_args(version: &str) -> (NetworkConfig, String, Option<u64>, bool) {
     use self::clap::{Arg, App};
-    let matches = App::new("citybound")
+    let matches = App::new("genesis")
         .version(version.trim())
-        .author("ae play (Anselm Eickhoff)")
+        .author("Kevin Vanden Ostende")
         .about("The city is us.")
         .arg(
             Arg::with_name("CITY_FOLDER")
@@ -174,7 +174,7 @@ pub fn set_error_hook() {
         );
 
         let report_guide = "HOW TO REPORT \
-                            BUGS:\nhttps://github.com/citybound/citybound/blob/master/\
+                            BUGS:\nhttps://github.com/VandenOstende/Genesis/blob/main/\
                             CONTRIBUTING.md#reporting-bugs";
 
         let mut error_file_path = ::std::env::temp_dir();

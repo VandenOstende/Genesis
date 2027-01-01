@@ -7,13 +7,13 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const { chromium } = require(process.env.CITYBOUND_PLAYWRIGHT_PATH || 'playwright-core');
+const { chromium } = require(process.env.GENESIS_PLAYWRIGHT_PATH || 'playwright-core');
 const root = path.resolve(__dirname, '..');
 const fixture = fs.mkdtempSync(path.join(root, 'target', 'road-material-e2e-'));
 const host = '127.0.0.11';
 const address = 'http://' + host + ':1257/';
-const exe = process.env.CITYBOUND_SERVER_EXE || path.join(root, 'target', 'release', process.platform === 'win32' ? 'citybound.exe' : 'citybound');
-const ui = process.env.CITYBOUND_TEST_DIST || path.join(root, 'cb_browser_ui', 'target', 'road-material-dist');
+const exe = process.env.GENESIS_SERVER_EXE || path.join(root, 'target', 'release', process.platform === 'win32' ? 'genesis.exe' : 'genesis');
+const ui = process.env.GENESIS_TEST_DIST || path.join(root, 'cb_browser_ui', 'target', 'road-material-dist');
 const { ROAD_PRESETS, ROAD_SURFACES } = require('../cb_browser_ui/src/planning_browser/roadPresets');
 fs.cpSync(ui, path.join(fixture,'cb_browser_ui','dist'), {recursive:true});
 fs.cpSync(path.join(root,'modding'), path.join(fixture,'modding'), {recursive:true});
@@ -95,7 +95,7 @@ async function run(){
     let browser;
     try{
         await waitReady(first);
-        browser=await chromium.launch({headless:true, ...(process.env.CITYBOUND_BROWSER_PATH ? {executablePath:process.env.CITYBOUND_BROWSER_PATH} : {})});
+        browser=await chromium.launch({headless:true, ...(process.env.GENESIS_BROWSER_PATH ? {executablePath:process.env.GENESIS_BROWSER_PATH} : {})});
         const {page,errors}=await pageReady(browser,1920,1080);
         const bounds=await page.evaluate(()=>[
             window.cbRustBrowser.new_road_intent_with_surface(100,0,'Dirt').lane_config,
@@ -219,7 +219,7 @@ async function run(){
         await waitClean(first);
         const second=runServer(25);
         await waitReady(second);
-        browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});
+        browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});
         const reopened=await pageReady(browser,1920,1080);
         await reopened.page.locator('#planning').click();
         const restored=await waitMaster(reopened.page,expected);

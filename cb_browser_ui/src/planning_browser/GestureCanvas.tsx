@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react';
 import { Interactive3DShape, useSettings } from '../browser_utils/Utils';
 import { vec3 } from 'gl-matrix';
 import uuid from '../uuid';
-import { SharedState } from '../citybound';
+import { SharedState } from '../genesis';
 import { snapRoadPoint, fitRoadDirections, roadDraftValid } from './roadInteraction';
 import { snapActivePoint } from './activePaths';
 

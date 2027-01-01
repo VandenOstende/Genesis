@@ -2,16 +2,16 @@
 
 * [Reporting bugs](#reporting-bugs)
 * [Contributing to the code](#contributing-code)
-* [Compiling and running Citybound yourself](#compiling-and-running-citybound-yourself)
+* [Compiling and running Genesis yourself](#compiling-and-running-genesis-yourself)
 
 # Reporting Bugs
 
 If the user interface breaks, you see a red `USER INTERFACE BROKE 😔` message in the browser with error details. If the simulation itself stops working, it usually displays a `SIMULATION BROKE :(` message in an editor that automatically opens, or in a `cb_last_error.txt` file in your system's temporary directory.
 
 **First look if your issue has already been reported:**
-* [search all open and closed issues](https://github.com/citybound/citybound/issues?utf8=✓&q=is%3Aissue)
+* [search all open and closed issues](https://github.com/VandenOstende/Genesis/issues?q=is%3Aissue)
 
-If not, [create a new issue](https://github.com/aeickhoff/citybound/issues/new).
+If not, [create a new issue](https://github.com/VandenOstende/Genesis/issues/new).
 
 * Please provide details
     * what platform you're on
@@ -23,9 +23,9 @@ If not, [create a new issue](https://github.com/aeickhoff/citybound/issues/new).
 
 # Contributing Code
 
-## Compiling and running Citybound yourself
+## Compiling and running Genesis yourself
 
-**Please note,** newest commits on master might temporarily be broken or represent work-in-progress state.
+**Please note,** newest commits on main might temporarily be broken or represent work-in-progress state.
 
 Recommended setup:
 * Install prerequisites
@@ -33,15 +33,15 @@ Recommended setup:
   * Windows: additionally install the Visual Studio 2017 build tools from http://aka.ms/buildtools
   * Ubuntu: `sudo apt install npm nodejs git curl libssl-dev pkg-config`
 * **Windows: run all following steps inside the Git Bash that came with Git**
-  * if you have followed all necessary steps, but Git Bash complains about not finding a command (such as node or rustup), try restarting Git Bash first and `cd citybound` again
-* `git clone https://github.com/citybound/citybound.git`
-* `cd citybound`
+  * if you have followed all necessary steps, but Git Bash complains about not finding a command (such as node or rustup), try restarting Git Bash first and `cd Genesis` again
+* `git clone https://github.com/VandenOstende/Genesis.git`
+* `cd Genesis`
 * `npm run ensure-tooling`
   * Follow instructions
   * install rustup if asked to
     * (Mac/Ubuntu: run `source $HOME/.cargo/env` like it suggests)
     * then rerun `npm run ensure-tooling`
-* Run the following two commands in parallel in two separate terminals (in the citybound directory)
+* Run the following two commands in parallel in two separate terminals (in the Genesis directory)
    * `npm run watch-browser` to continuously build the browser UI 
      * Might take long the first time - installs and compile dependencies
      * Recompiles automatically after changes, just reload browser to get them
@@ -53,9 +53,7 @@ Recommended setup:
 
 ## Guidelines
 
-* **Make sure to <a href="https://www.clahub.com/agreements/citybound/citybound">sign the Contributor License Agreement</a>.**
-* **[Have a look at the documentation](http://citybound.github.io/citybound)**
-* **Citybound uses trunk-based development,** meaning a very recent work-in-progress state of the code is always in the master branch. The repository owner usually commits directly to master, or uses short-lived feature branches. Contributors use the common fork/pull-request flow and everyone involved tries to get the changes into master as quickly as possible. The newest commits in master might sometimes be broken and not run.
+* **Genesis uses trunk-based development,** meaning a very recent work-in-progress state of the code is always in the main branch. The repository owner usually commits directly to main, or uses short-lived feature branches. Contributors use the common fork/pull-request flow and everyone involved tries to get the changes into main as quickly as possible. The newest commits in main might sometimes be broken and not run.
 
 ## Conforming to style
 
@@ -63,4 +61,4 @@ Recommended setup:
 
 ## Have a question? Want to discuss something?
 
-The best place to do so is the [official r/Citybound subreddit](https://reddit.com/r/Citybound)!
+[Open an issue](https://github.com/VandenOstende/Genesis/issues) on GitHub.

@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 const schema=require('./settingsSchema');
-const CHANNEL='citybound-settings-v1';
+const CHANNEL='genesis-settings-v1';
 function managerOrigin(win) {
     try {
         if(win.parent===win) return null;
-        const match=win.location.hash.match(/^#citybound-manager=(.+)$/);
+        const match=win.location.hash.match(/^#genesis-manager=(.+)$/);
         if(!match) return null;
         const manager=new URL(decodeURIComponent(match[1])), game=new URL(win.location.href);
         const referrer=new URL(win.document.referrer);

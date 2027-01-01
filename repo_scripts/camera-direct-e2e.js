@@ -3,9 +3,9 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
-const root=path.resolve(__dirname,'..'),dist=process.env.CITYBOUND_TEST_DIST||path.join(root,'dist');
-const exe=process.env.CITYBOUND_SERVER_EXE;
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
+const root=path.resolve(__dirname,'..'),dist=process.env.GENESIS_TEST_DIST||path.join(root,'dist');
+const exe=process.env.GENESIS_SERVER_EXE;
 const host='127.0.0.33',url='http://'+host+':1277/';
 const fixture=fs.mkdtempSync(path.join(root,'target','camera-direct-e2e-')),save=path.join(fixture,'test-city');
 fs.cpSync(dist,path.join(fixture,'cb_browser_ui','dist'),{recursive:true});
@@ -19,10 +19,10 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
   server.stdout.on('data',d=>output+=d.toString());server.stderr.on('data',d=>output+=d.toString());done=new Promise(r=>server.once('exit',r));
   for(let i=0;i<120;i++){try{if((await fetch(url,{signal:AbortSignal.timeout(900)})).ok)break;}catch(_){}if(i===119)throw Error('server not ready');await delay(200);}
   // Verify that the native server really serves the freshly built JS.
-  const source=await(await fetch(url+'citybound-modern.js')).text();assert.ok(source.includes('onCameraPan'));
+  const source=await(await fetch(url+'genesis-modern.js')).text();assert.ok(source.includes('onCameraPan'));
   const hash=s=>require('node:crypto').createHash('sha256').update(s).digest('hex');
-  assert.equal(hash(source),hash(fs.readFileSync(path.join(dist,'citybound-modern.js'),'utf8')));
-  browser=await chromium.launch({headless:true,executablePath:process.env.CITYBOUND_BROWSER_PATH});
+  assert.equal(hash(source),hash(fs.readFileSync(path.join(dist,'genesis-modern.js'),'utf8')));
+  browser=await chromium.launch({headless:true,executablePath:process.env.GENESIS_BROWSER_PATH});
   const page=await browser.newPage({viewport:{width:1600,height:900}}),errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   await page.goto(url,{waitUntil:'domcontentloaded'});

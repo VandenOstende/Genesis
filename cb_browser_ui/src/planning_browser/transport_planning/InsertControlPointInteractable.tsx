@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Interactive3DShape, RenderLayer } from '../../browser_utils/Utils';
-import { SharedState } from '../../citybound';
+import { SharedState } from '../../genesis';
 import { useState } from 'react';
 import colors from '../../colors';
 import renderOrder from '../../renderOrder';

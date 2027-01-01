@@ -16,8 +16,8 @@ build_script:
   - cd ..
   - npm run build-browser
   - npm run build-server-bundle
-  - for /f %%x in ('type .version') do ren "target\\release\\citybound.exe" "citybound-%%x-windows.exe"
-  - for /f %%x in ('type .version') do appveyor PushArtifact "target\\release\\citybound-%%x-windows.exe"
+  - for /f %%x in ('type .version') do ren "target\\release\\genesis.exe" "genesis-%%x-windows.exe"
+  - for /f %%x in ('type .version') do appveyor PushArtifact "target\\release\\genesis-%%x-windows.exe"
 
 deploy:
   provider: S3
@@ -25,6 +25,6 @@ deploy:
     secure: mL0OPBsnoPN2itWv55Uvm6nGA1uQHC5K2TwLK4YUO6U=
   secret_access_key:
     secure: T0ZM2/QozQ/Vp68aO+kJljg01S+tvoih6MjQMv7U0Mrl2uDdt5oKsMh2FsruJ8Fx
-  bucket: citybound-livebuilds
+  bucket: genesis-livebuilds
   region: us-east-1
   folder: /

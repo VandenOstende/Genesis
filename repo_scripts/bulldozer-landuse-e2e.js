@@ -5,13 +5,13 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
-const {chromium}=require(process.env.CITYBOUND_PLAYWRIGHT_PATH||'playwright-core');
+const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const root=path.resolve(__dirname,'..');
 const fixture=fs.mkdtempSync(path.join(root,'target','bulldozer-landuse-e2e-'));
-const host=process.env.CITYBOUND_BULLDOZER_LAND_HOST||'127.0.0.46', http=Number(process.env.CITYBOUND_BULLDOZER_LAND_PORT||12852), address='http://'+host+':'+http+'/';
+const host=process.env.GENESIS_BULLDOZER_LAND_HOST||'127.0.0.46', http=Number(process.env.GENESIS_BULLDOZER_LAND_PORT||12852), address='http://'+host+':'+http+'/';
 const save=path.join(fixture,'test-city'), marker=path.join(save,'__cb_unclean');
-const exe=process.env.CITYBOUND_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'citybound.exe':'citybound');
-const ui=process.env.CITYBOUND_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
+const exe=process.env.GENESIS_SERVER_EXE||path.join(root,'target','release',process.platform==='win32'?'genesis.exe':'genesis');
+const ui=process.env.GENESIS_TEST_DIST||path.join(root,'cb_browser_ui','target','modern-dist');
 fs.cpSync(ui,path.join(fixture,'cb_browser_ui','dist'),{recursive:true});
 fs.cpSync(path.join(root,'modding'),path.join(fixture,'modding'),{recursive:true});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -88,7 +88,7 @@ async function run(){
     const centerCamera=async(pos)=>{await page.evaluate(pos=>window.cbReactApp.boundSetState(s=>window.update(s,{camera:{target:{$set:[pos[0],pos[1],0]},distance:{$set:105},pitch:{$set:Math.PI*.36},heading:{$set:Math.PI*.25}}})),pos);await delay(400);};
     try{
         await ready(first);
-        browser=await chromium.launch({headless:true,...(process.env.CITYBOUND_BROWSER_PATH?{executablePath:process.env.CITYBOUND_BROWSER_PATH}:{})});
+        browser=await chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});
         const client1=await client(browser); page=client1.page;
         await newProject(page);
         // Fixture uses the real browser-to-Rust planning APIs; never mutate

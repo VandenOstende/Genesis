@@ -6,8 +6,8 @@ index db6eb2466454175b10f557911e93de65e13dd64c..2a3db1711055bcc1156769cec0846105
  
  const VERSION: &str = include_str!("../.version");
  // Storage layout changed: never open old mmap saves with the new actor schema.
--const SAVE_VERSION: &str = "citybound-save-schema-12-mobility-grade-separated";
-+const SAVE_VERSION: &str = "citybound-save-schema-13-roundabout-clock-demand-candidate";
+-const SAVE_VERSION: &str = "genesis-save-schema-12-mobility-grade-separated";
++const SAVE_VERSION: &str = "genesis-save-schema-13-roundabout-clock-demand-candidate";
  
  mod init;
  mod browser_ui_server;
@@ -1655,7 +1655,7 @@ index 0000000000000000000000000000000000000000..66192e6f21d16469d0469ae4dd212040
 +        #[derive(Copy,Clone)] struct ObserveEpoch;
 +        let captured=Rc::new(RefCell::new(HashMap::<LaneID,Captured>::new()));
 +        let epoch_capture=Rc::new(RefCell::new(None::<RoundaboutObserver>));
-+        let base=std::env::var_os("CITYBOUND_ROUNDABOUT_TEST_MMAP_ROOT").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
++        let base=std::env::var_os("GENESIS_ROUNDABOUT_TEST_MMAP_ROOT").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
 +        let save=base.join(format!("genesis-roundabout-stage-handoff-{}",uuid::Uuid::new_v4()));
 +        std::fs::create_dir(&save).unwrap();
 +        println!("native isolated persisted topology fixture {:?}",save);

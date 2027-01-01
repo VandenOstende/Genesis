@@ -21,6 +21,6 @@ foreach($name in $files.Values|Where-Object {$_ -like '*.dll'}){
 }
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $exe=Join-Path $OutputDirectory 'Genesis.exe'
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /utf8output /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll ("/reference:"+ (Join-Path $OutputDirectory 'Microsoft.Web.WebView2.Core.dll')) ("/reference:"+ (Join-Path $OutputDirectory 'Microsoft.Web.WebView2.WinForms.dll')) ("/win32icon:"+(Join-Path $PSScriptRoot 'genesis.ico')) ("/out:"+$exe) (Join-Path $PSScriptRoot 'GenesisDesktop.cs')
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /utf8output /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll ("/reference:"+ (Join-Path $OutputDirectory 'Microsoft.Web.WebView2.Core.dll')) ("/reference:"+ (Join-Path $OutputDirectory 'Microsoft.Web.WebView2.WinForms.dll')) ("/win32icon:"+(Join-Path $PSScriptRoot 'genesis.ico')) ("/resource:"+(Join-Path $PSScriptRoot '..\..\cb_browser_ui\assets\branding\genesis-banner.png')+",Genesis.Banner.png") ("/out:"+$exe) (Join-Path $PSScriptRoot 'GenesisDesktop.cs')
 if($LASTEXITCODE -ne 0){throw 'Native Genesis Desktop compilation failed'}
 Get-ChildItem -LiteralPath $OutputDirectory -File|Get-FileHash -Algorithm SHA256|Format-Table -AutoSize
