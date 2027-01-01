@@ -68,7 +68,7 @@ pub trait Household:
     fn decay(&mut self, dt: Duration, world: &mut World);
 
     fn household_name(&self) -> String;
-    fn can_use_parking(&self)->bool{false}
+    fn can_use_parking(&self)->bool{true}
     fn member_name(&self, member: MemberIdx) -> String;
 
     fn receive_deal(&mut self, deal: &Deal, member: MemberIdx, _: &mut World) {

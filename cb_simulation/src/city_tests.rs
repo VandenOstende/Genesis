@@ -15,7 +15,7 @@ use planning::{CBGestureIntent, CBPlanManagerID};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use transport::lane::Lane;
 use transport::pathfinding::{RoughLocation, RoughLocationID};
-use transport::pathfinding::trip::TripID;
+use transport::pathfinding::trip::{take_vertical_test_results, TripFate, TripID};
 use transport::transport_planning::{RoadIntent, RoadLaneConfig, RoadSurface, roundabout::RoundaboutIntent};
 
 type N = f32;
@@ -58,8 +58,8 @@ pub fn building(degrees: N, along: N, style: BuildingStyle) -> (GestureID, Gestu
     building_at(site(degrees, along, 20., 20., 6.), style)
 }
 
-pub fn parking(degrees: N, along: N) -> (GestureID, Gesture<CBGestureIntent>) {
-    gesture(CBGestureIntent::Parking(::parking::ParkingIntent { corners: site(degrees, along, 20., 30., 7.5).into() }))
+pub fn parking(degrees: N, along: N, depth: N) -> (GestureID, Gesture<CBGestureIntent>) {
+    gesture(CBGestureIntent::Parking(::parking::ParkingIntent { corners: site(degrees, along, 20., depth, 7.5).into() }))
 }
 
 pub fn roundabout_town() -> Gestures {
@@ -267,3 +267,93 @@ fn shops_sell_only_during_opening_hours() {
         assert!(starts.iter().any(|t| *t > DAY * 3 / 4), "shopping goes on the next day");
     });
 }
+
+/// Every car exists once, and a bay is only free again when its car drives.
+fn check_parking(before: &Option<ParkingBook>, book: &ParkingBook) {
+    let bays = || book.facilities.iter().flat_map(|f| f.slots.iter());
+    let mut vehicles = book.vehicles.iter().map(|v| v.vehicle.0).collect::<Vec<_>>();
+    let all = vehicles.len();
+    vehicles.sort_by_key(|o| format!("{:?}", o));
+    vehicles.dedup();
+    assert_eq!(all, vehicles.len(), "one car per member");
+    for v in book.vehicles.iter() {
+        let occupied = bays().filter(|b| matches!(b.state, BayState::Occupied { vehicle, .. } if vehicle == v.vehicle)).map(|b| b.id).collect::<Vec<_>>();
+        match v.location {
+            VehicleLocation::Parked(bay) => assert_eq!(occupied, vec![bay]),
+            _ => assert!(occupied.is_empty(), "{:?} is not parked but fills {:?}", v, occupied),
+        }
+    }
+    if let Some(before) = before {
+        for bay in before.facilities.iter().flat_map(|f| f.slots.iter()) {
+            if let BayState::Occupied { vehicle, .. } = bay.state {
+                let still = bays().any(|b| b.id == bay.id && matches!(b.state, BayState::Occupied { vehicle: v, .. } if v == vehicle));
+                let now = book.vehicles.iter().find(|v| v.vehicle == vehicle).map(|v| v.location);
+                assert!(still || !matches!(now, Some(VehicleLocation::Parked(b)) if b == bay.id));
+            }
+        }
+    }
+}
+
+/// Parks, closes the city, and drives on with the same car. With more cars than
+/// bays the others stop at the door as before.
+fn parking_day(families: usize, depth: N, speed: u16, days: N, full: bool) {
+    on_thread(move || {
+        let mut gestures = roundabout_town();
+        for i in 0..families {
+            let arm = [0., 180.][i % 2];
+            gestures.push(building(arm, 50. + 25. * (i / 2) as N, BuildingStyle::FamilyHouse));
+        }
+        gestures.extend(vec![
+            building(90., 40., BuildingStyle::GroceryShop), parking(90., 65., depth),
+            building(270., 40., BuildingStyle::Bakery), parking(270., 65., depth), building(270., 90., BuildingStyle::Mill),
+        ]);
+        let mut city = City::new(gestures, speed);
+        let parked = |s: &Seen| s.book.as_ref().unwrap().vehicles.iter()
+            .filter_map(|v| match v.location { VehicleLocation::Parked(bay) => Some((v.vehicle, bay)), _ => None }).collect::<Vec<_>>();
+        let seen = city.until("first parked car", 60_000, |s, _| {
+            let book = s.book.as_ref().unwrap();
+            check_parking(&None, book);
+            book.vehicles.iter().any(|v| matches!(v.location, VehicleLocation::Parked(_)))
+        });
+        let first = parked(&seen)[0];
+        let bays = seen.book.as_ref().unwrap().counts();
+        let mut city = city.reopen();
+        let again = city.look();
+        assert_eq!(parked(&again), parked(&seen), "parked cars survive closing the city");
+        assert_eq!(again.book.as_ref().unwrap().counts(), bays);
+
+        let end = city.tick + (days * 259_200.) as usize;
+        let (mut before, mut most, mut returned, mut reparked, mut finished) = (again.book, 0, false, HashMap::new(), 0);
+        let _ = take_vertical_test_results();
+        let mut failed = Vec::new();
+        while city.tick < end {
+            city.frame();
+            for (id, fate) in take_vertical_test_results() {
+                finished += 1;
+                if !matches!(fate, TripFate::Success(_)) { failed.push((id, format!("{:?}", fate))); }
+            }
+            let seen = city.look();
+            let book = seen.book.unwrap();
+            check_parking(&before, &book);
+            most = most.max(book.counts().2);
+            for v in book.vehicles.iter() {
+                if v.vehicle == first.0 && matches!(v.location, VehicleLocation::Moving(_)) { returned = true; }
+                if let VehicleLocation::Parked(bay) = v.location {
+                    let visits = reparked.entry(format!("{:?}", v.vehicle)).or_insert(Vec::new());
+                    if visits.last() != Some(&bay) { visits.push(bay); }
+                }
+            }
+            before = Some(book);
+        }
+        let kinds = before.unwrap().vehicles.len();
+        println!("PARKING {} families: {} trips, failed {:?}, {} cars, most parked {} of {}, visits {:?}", families, finished, failed, kinds, most, bays.0 + bays.1 + bays.2,
+            reparked.values().map(|v| v.len()).collect::<Vec<_>>());
+        assert!(returned, "the same car drives on");
+        assert!(failed.is_empty());
+        if full { assert!(most < kinds, "more cars than bays"); }
+    });
+}
+
+#[test] fn parked_cars_survive_reopening_and_drive_on() { parking_day(1, 30., 4, 0.5, false); }
+#[test] fn busy_parking_keeps_every_car_and_bay_consistent() { parking_day(14, 30., 32, 1.2, false); }
+#[test] fn full_car_parks_send_the_others_to_the_door() { parking_day(14, 10., 32, 1.2, true); }
