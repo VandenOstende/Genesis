@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const {config,createManager}=require('./city-manager/manager');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','focus-e2e-'));
-const runtime=process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target',process.env.GENESIS_FOCUS_BASELINE==='1'?'manager-runtime-v12-genesis-alpha-1':'manager-runtime-v12-genesis-alpha-2');
+const runtime=process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target',process.env.GENESIS_FOCUS_BASELINE==='1'?'manager-runtime-v12-genesis-alpha-1':'manager-runtime-v12-genesis-alpha-2-roadfix');
 const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.62',GENESIS_MANAGER_PORT:'13163',GENESIS_GAME_PORT:'13162',GENESIS_RUNTIME:runtime,GENESIS_SAVE_SCHEMA:'genesis-save-schema-12-mobility-grade-separated',GENESIS_MANAGED_SAVES:path.join(fixture,'cities')});
 (async()=>{
  const manager=createManager(cfg);await new Promise((resolve,reject)=>{manager.server.once('error',reject);manager.server.listen(cfg.port,cfg.host,resolve);});

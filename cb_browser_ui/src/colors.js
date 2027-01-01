@@ -72,10 +72,6 @@ export default {
     MetalFence: [0.8, 0.8, 0.8],
     LotAsphalt: [0.65, 0.65, 0.65],
 
-    plannedAsphalt: [1.0, 1.0, 1.0],
-    plannedGravel: [0.93, 0.81, 0.55],
-    plannedDirt: [0.76, 0.49, 0.27],
-    plannedRoadMarker: [0.6, 0.6, 0.6],
     destructedAsphalt: [1.0, 0.0, 0.0],
     buildingOutlines: [0.0, 0.0, 0.0],
 

@@ -55,7 +55,6 @@ body { font-size: 15px; color: var(--cb-ink); }
 #tools-root .toolbar button .cb-tool-label { font-weight: 500; }
 #tools-root .toolbar button:not(:has(.cb-tool-label))::after { font-weight: 500; }
 #tools-root #inspection:not(:has(.cb-tool-label))::after { content: "Inspect"; }
-#tools-root #planning:not(:has(.cb-tool-label))::after { content: "Plan"; }
 #tools-root #roads:not(:has(.cb-tool-label))::after { content: "Roads"; }
 #tools-root #zoning:not(:has(.cb-tool-label))::after { content: "Zones"; }
 #tools-root #undo:not(:has(.cb-tool-label))::after { content: "Undo"; }

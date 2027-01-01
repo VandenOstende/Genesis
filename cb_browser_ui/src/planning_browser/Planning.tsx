@@ -173,7 +173,7 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
             <BulldozerTool key={currentProject} state={state} projectId={currentProject}
                 active={planningMode === "bulldozer"} latestMode={latestMode} tx={tx} kind={bulldozerKind} setKind={setBulldozerKind} />
 
-            {(editedGesture||roadEdit) && <RoadPlanningLayers state={state} />}
+            {planningMode === "roads" && (editedGesture||roadEdit) && <RoadPlanningLayers state={state} />}
             {planningMode === "zoning" && <ZonePlanningLayers state={state} />}
         </>}
 

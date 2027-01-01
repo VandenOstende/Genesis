@@ -1,12 +1,12 @@
 use stdweb::serde::Serde;
 use kay::{World, Actor, External, ActorSystem, TypedID};
 use compact::{CHashMap};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use descartes::{LinePath, P2, EditArcLinePath, ResolutionStrategy, Closedness};
 use mesh_batcher::MeshGrouper;
 use cb_planning::{
     Project, GestureID, StepID, VersionedGesture, PrototypeID, PlanHistory, PlanResult, PlanHistoryUpdate, ProjectUpdate,
-    PlanResultUpdate, ActionGroups,
+    PlanResultUpdate, ActionGroups, Action, Prototype,
 };
 use cb_planning::plan_manager::ProjectID;
 use cb_planning::plan_manager::ui::{PlanningUI, PlanningUIID};
@@ -393,7 +393,8 @@ pub struct BrowserPlanningUINonPersistedState {
     marked_road_steps: HashMap<GestureID, StepID>,
     projects: HashMap<ProjectID, Project<CBGestureIntent>>,
     result_preview: PlanResult<CBPrototypeKind>,
-    actions_preview: ActionGroups,
+    // Exactly the road prototypes whose meshes are in the construction preview.
+    previewed_road_prototypes: HashSet<PrototypeID>,
     awaiting_preview_update: bool,
     awaiting_plans_update: bool,
 
@@ -459,7 +460,7 @@ impl BrowserPlanningUI {
                 marked_road_steps: HashMap::new(),
                 projects: HashMap::new(),
                 result_preview: PlanResult::new(),
-                actions_preview: ActionGroups::new(),
+                previewed_road_prototypes: HashSet::new(),
                 awaiting_preview_update: false,
                 awaiting_plans_update: false,
                 surface_groupers: RoadSurface::ALL.iter().map(|s| (*s, MeshGrouper::new(2000))).collect(),
@@ -656,28 +657,7 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
                 .get(*prototype_id)
                 .expect("Should have prototype about to be dropped");
 
-            let corresponding_action = self.actions_preview.corresponding_action(*prototype_id);
             match prototype.kind {
-                CBPrototypeKind::Road(RoadPrototype::Lane(LanePrototype(_, _, surface))) | CBPrototypeKind::Road(RoadPrototype::GradeLane(LanePrototype(_,_,surface),_)) => match corresponding_action {
-                    Some(ref action) if action.is_construct() => {
-                        lanes_to_construct_rem.get_mut(&surface).unwrap().push(*prototype_id);
-                        if surface.marked() { lanes_to_construct_marker_rem.push(*prototype_id); }
-                    }
-                    _ => {}
-                },
-                CBPrototypeKind::Road(RoadPrototype::SwitchLane(SwitchLanePrototype(_, surface))) | CBPrototypeKind::Road(RoadPrototype::GradeSwitch(SwitchLanePrototype(_,surface),_)) => match corresponding_action {
-                    Some(ref action) if action.is_construct() => {
-                        if surface.marked() { lanes_to_construct_marker_gaps_rem.push(*prototype_id); }
-                    }
-                    _ => {}
-                },
-                CBPrototypeKind::Road(RoadPrototype::Intersection(IntersectionPrototype { surface, .. })) | CBPrototypeKind::Road(RoadPrototype::GradeIntersection(IntersectionPrototype{surface,..},_)) => match corresponding_action
-                {
-                    Some(ref action) if action.is_construct() => {
-                        lanes_to_construct_rem.get_mut(&surface).unwrap().push(*prototype_id);
-                    }
-                    _ => {}
-                },
                 CBPrototypeKind::Lot(LotPrototype {
                     ref lot, occupancy, ..
                 }) => {
@@ -699,54 +679,70 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
             }
         }
 
+        self.result_preview.apply_update(result_update);
+
+        // A road stays in the plan under the same prototype once it has been
+        // built, but is then no longer "to be constructed". Derive the preview
+        // from the current actions instead of only from changed prototypes:
+        // otherwise built roads keep their preview mesh, which then stays
+        // behind at the old position when the road is moved.
+        let to_construct: HashSet<PrototypeID> = new_actions.0.iter()
+            .flat_map(|group| group.0.iter())
+            .filter_map(|action| if let Action::Construct(id) = *action { Some(id) } else { None })
+            .collect();
+        for &id in self.previewed_road_prototypes.difference(&to_construct) {
+            for removed in lanes_to_construct_rem.values_mut() { removed.push(id); }
+            lanes_to_construct_marker_rem.push(id);
+            lanes_to_construct_marker_gaps_rem.push(id);
+        }
+        let mut previewed_road_prototypes = HashSet::new();
+        for &id in &to_construct {
+            let road = match self.result_preview.prototypes.get(id) {
+                Some(Prototype { kind: CBPrototypeKind::Road(road), .. }) => road,
+                _ => continue,
+            };
+            previewed_road_prototypes.insert(id);
+            if self.previewed_road_prototypes.contains(&id) { continue; }
+            match *road {
+                RoadPrototype::Lane(LanePrototype(ref path, _, surface)) => {
+                    lanes_to_construct_add.get_mut(&surface).unwrap().push((id, lane_mesh(path)));
+                    if surface.marked() {
+                        let marker = marker_mesh(path);
+                        lanes_to_construct_marker_add.push((id, marker.0));
+                        lanes_to_construct_marker_add.push((id, marker.1));
+                    }
+                }
+                RoadPrototype::GradeLane(LanePrototype(ref path, _, surface), grade) => {
+                    lanes_to_construct_add.get_mut(&surface).unwrap().push((id, lane_mesh_at_grade(path, grade)));
+                    if surface.marked() {
+                        let marker = marker_mesh(path);
+                        lanes_to_construct_marker_add.push((id, elevate_mesh(marker.0, path, grade)));
+                        lanes_to_construct_marker_add.push((id, elevate_mesh(marker.1, path, grade)));
+                    }
+                }
+                RoadPrototype::SwitchLane(SwitchLanePrototype(ref path, surface)) => if surface.marked() {
+                    lanes_to_construct_marker_gaps_add.push((id, switch_marker_gap_mesh(path)));
+                },
+                RoadPrototype::GradeSwitch(SwitchLanePrototype(ref path, surface), grade) => if surface.marked() {
+                    lanes_to_construct_marker_gaps_add.push((id, elevate_mesh(switch_marker_gap_mesh(path), path, grade)));
+                },
+                RoadPrototype::Intersection(IntersectionPrototype { ref connecting_lanes, surface, .. }) => {
+                    for &LanePrototype(ref path, _, _) in connecting_lanes.values().flat_map(|lanes| lanes) {
+                        lanes_to_construct_add.get_mut(&surface).unwrap().push((id, lane_mesh(path)));
+                    }
+                }
+                RoadPrototype::GradeIntersection(IntersectionPrototype { ref connecting_lanes, surface, .. }, grade) => {
+                    for &LanePrototype(ref path, _, _) in connecting_lanes.values().flat_map(|lanes| lanes) {
+                        lanes_to_construct_add.get_mut(&surface).unwrap().push((id, lane_mesh_at_grade(path, grade)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.previewed_road_prototypes = previewed_road_prototypes;
+
         for new_prototype in &result_update.new_prototypes {
-            let corresponding_action = new_actions.corresponding_action(new_prototype.id);
             match new_prototype.kind {
-                CBPrototypeKind::Road(RoadPrototype::GradeLane(LanePrototype(ref lane_path,_,surface),grade))=>{
-                    if corresponding_action.as_ref().map_or(false,|a|a.is_construct()){
-                        lanes_to_construct_add.get_mut(&surface).unwrap().push((new_prototype.id,lane_mesh_at_grade(lane_path,grade)));
-                        if surface.marked(){let m=marker_mesh(lane_path); lanes_to_construct_marker_add.push((new_prototype.id,elevate_mesh(m.0,lane_path,grade))); lanes_to_construct_marker_add.push((new_prototype.id,elevate_mesh(m.1,lane_path,grade)));}
-                    }
-                }
-                CBPrototypeKind::Road(RoadPrototype::GradeSwitch(SwitchLanePrototype(ref lane_path,surface),grade))=>{
-                    if corresponding_action.as_ref().map_or(false,|a|a.is_construct())&&surface.marked(){
-                        lanes_to_construct_marker_gaps_add.push((new_prototype.id,elevate_mesh(switch_marker_gap_mesh(lane_path),lane_path,grade)));
-                    }
-                }
-                CBPrototypeKind::Road(RoadPrototype::GradeIntersection(IntersectionPrototype{ref connecting_lanes,surface,..},grade))=>{
-                    if corresponding_action.as_ref().map_or(false,|a|a.is_construct()){
-                        for &LanePrototype(ref path,_,_) in connecting_lanes.values().flat_map(|l|l){lanes_to_construct_add.get_mut(&surface).unwrap().push((new_prototype.id,lane_mesh_at_grade(path,grade)));}
-                    }
-                }
-                CBPrototypeKind::Road(RoadPrototype::Lane(LanePrototype(ref lane_path, _, surface))) => {
-                    match corresponding_action {
-                        Some(ref action) if action.is_construct() => {
-                            lanes_to_construct_add.get_mut(&surface).unwrap().push((new_prototype.id, lane_mesh(lane_path)));
-                            if surface.marked() {
-                                let marker = marker_mesh(lane_path);
-                                lanes_to_construct_marker_add.push((new_prototype.id, marker.0)); lanes_to_construct_marker_add.push((new_prototype.id, marker.1));
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                CBPrototypeKind::Road(RoadPrototype::SwitchLane(SwitchLanePrototype(
-                    ref lane_path, surface,
-                ))) => match corresponding_action {
-                    Some(ref action) if action.is_construct() => {
-                        if surface.marked() { lanes_to_construct_marker_gaps_add.push((new_prototype.id, switch_marker_gap_mesh(lane_path))); }
-                    }
-                    _ => {}
-                },
-                CBPrototypeKind::Road(RoadPrototype::Intersection(IntersectionPrototype {
-                    ref connecting_lanes, surface,
-                    ..
-                })) => match corresponding_action {
-                    Some(ref action) if action.is_construct() => {
-                        for &LanePrototype(ref lane_path, _, _) in connecting_lanes.values().flat_map(|lanes| lanes) { lanes_to_construct_add.get_mut(&surface).unwrap().push((new_prototype.id, lane_mesh(lane_path))); }
-                    }
-                    _ => {}
-                },
                 CBPrototypeKind::Lot(LotPrototype {
                     ref lot, occupancy, ..
                 }) => {
@@ -910,8 +906,6 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
             }));
         }
 
-        self.result_preview.apply_update(result_update);
-        self.actions_preview = new_actions.clone();
         self.awaiting_preview_update = false;
     }
 }
