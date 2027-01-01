@@ -81,6 +81,9 @@ pub struct Seen {
     pub buildings: Vec<SeenBuilding>,
     pub book: Option<ParkingBook>,
     pub cars: usize,
+    /// Lanes on a roundabout, cars on them, and lanes that wait to disappear.
+    pub ring: (usize, usize),
+    pub unbuilding: usize,
 }
 
 pub struct City { sys: Option<Box<ActorSystem>>, seen: Rc<RefCell<Seen>>, save: std::path::PathBuf, pub tick: usize, pub speed: u16 }
@@ -113,7 +116,13 @@ impl City {
         let out = seen.clone();
         sys.add_handler::<ParkingDirectory, Look, _>(move |_, d, _| { out.borrow_mut().book = Some(d.test_book()); Fate::Live }, false);
         let out = seen.clone();
-        sys.add_handler::<Lane, Look, _>(move |_, l, _| { out.borrow_mut().cars += l.microtraffic.cars.len(); Fate::Live }, false);
+        sys.add_handler::<Lane, Look, _>(move |_, l, _| { 
+            let mut seen = out.borrow_mut();
+            seen.cars += l.microtraffic.cars.len();
+            if l.on_roundabout() { seen.ring.0 += 1; seen.ring.1 += l.microtraffic.cars.len(); }
+            if l.construction.unbuilding_for.is_some() { seen.unbuilding += 1; }
+            Fate::Live
+        }, false);
         City { sys: Some(sys), seen, save, tick, speed }
     }
 
@@ -357,3 +366,71 @@ fn parking_day(families: usize, depth: N, speed: u16, days: N, full: bool) {
 #[test] fn parked_cars_survive_reopening_and_drive_on() { parking_day(1, 30., 4, 0.5, false); }
 #[test] fn busy_parking_keeps_every_car_and_bay_consistent() { parking_day(14, 30., 32, 1.2, false); }
 #[test] fn full_car_parks_send_the_others_to_the_door() { parking_day(14, 10., 32, 1.2, true); }
+
+/// Roundabouts, roads and car parks are removed and rebuilt under traffic.
+#[test]
+fn demolition_under_traffic_settles_and_traffic_resumes() {
+    on_thread(|| {
+        let mut gestures = roundabout_town();
+        for i in 0..14 { gestures.push(building([0., 180.][i % 2], 50. + 25. * (i / 2) as N, BuildingStyle::FamilyHouse)); }
+        let shop_parking = parking(90., 65., 30.);
+        gestures.extend(vec![
+            building(90., 40., BuildingStyle::GroceryShop), shop_parking.clone(),
+            building(270., 40., BuildingStyle::Bakery), building(270., 90., BuildingStyle::Mill),
+        ]);
+        let (ring, arm) = (gestures[0].clone(), gestures[4].clone());
+        let gone = |g: &(GestureID, Gesture<CBGestureIntent>)| (g.0, Gesture::new(CBGestureIntent::Bulldozed));
+        let mut city = City::new(gestures, 4);
+        let on_ring = |s: &Seen| s.ring.0 > 0 && s.ring.1 >= 2;
+        let seen = city.until("cars on the ring", 40_000, |s, _| on_ring(s) && s.book.as_ref().unwrap().counts().2 > 0);
+        let full_ring = seen.ring.0;
+        assert_eq!(full_ring, 16);
+
+        // A car park in use protects itself, and with it the whole plan.
+        city.implement(vec![gone(&shop_parking), gone(&ring)]);
+        for _ in 0..50 { city.frame(); }
+        let seen = city.look();
+        assert_eq!(seen.ring.0, full_ring, "nothing of a refused plan is carried out");
+        assert!(seen.book.unwrap().counts().2 > 0);
+
+        // Remove the ring with cars on it, and close the city halfway.
+        city.until("cars on the ring", 40_000, |s, _| on_ring(s));
+        city.implement(vec![gone(&ring)]);
+        city.frame();
+        let mut city = city.reopen();
+        city.until("ordinary junction", 2_000, |s, _| { check_parking(&None, s.book.as_ref().unwrap()); s.ring.0 == 0 && s.unbuilding == 0 });
+
+        // Rebuild and remove in quick succession: the last order counts.
+        city.implement(vec![ring.clone()]);
+        city.implement(vec![gone(&ring)]);
+        city.implement(vec![ring.clone()]);
+        let mut city = city.reopen();
+        city.until("ring is back", 4_000, |s, _| s.ring.0 == full_ring && s.unbuilding == 0);
+        // One arm less, while the others stay in use.
+        city.until("cars on the new ring", 90_000, |s, _| { check_parking(&None, s.book.as_ref().unwrap()); on_ring(s) });
+        city.implement(vec![gone(&arm)]);
+        city.until("three arms", 4_000, |s, _| s.ring.0 == 12 && s.unbuilding == 0);
+        city.implement(vec![arm.clone()]);
+        city.until("four arms", 4_000, |s, _| s.ring.0 == full_ring && s.unbuilding == 0);
+
+        let _ = take_vertical_test_results();
+        let end = city.tick + 130_000;
+        let (mut good, mut bad) = (0, 0);
+        while city.tick < end {
+            city.frame();
+            // The first hours the routes are still spreading again.
+            for (_, fate) in take_vertical_test_results() { if city.tick > end - 90_000 { match fate { TripFate::Success(_) => good += 1, _ => bad += 1 } } }
+        }
+        let seen = city.look();
+        let book = seen.book.clone().unwrap();
+        check_parking(&None, &book);
+        println!("AFTER DEMOLITION good {} bad {} cars on roads {} parking {:?}", good, bad, seen.cars, book.counts());
+        assert!(good > 50 && bad == 0);
+        let travelling = |s: &Seen| s.households.values().flat_map(|h| h.core.member_tasks.iter())
+            .filter_map(|t| match t.state { TaskState::InTrip(id) => Some(id), _ => None }).collect::<Vec<_>>();
+        let first = travelling(&seen);
+        for _ in 0..3000 { city.frame(); }
+        let later = travelling(&city.look());
+        assert!(first.iter().all(|t| !later.contains(t)), "nobody stays on the way for hours");
+    });
+}

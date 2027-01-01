@@ -140,7 +140,7 @@ pub struct ConstructionInfo {
     pub path: LinePath,
     pub grade: LaneGrade,
     pub progress: f32,
-    unbuilding_for: Option<CBConstructionID>,
+    pub(crate) unbuilding_for: Option<CBConstructionID>,
     disconnects_remaining: u8,
 }
 
