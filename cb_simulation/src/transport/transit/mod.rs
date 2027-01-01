@@ -6,7 +6,7 @@ use cb_time::actors::{Temporal, TemporalID};
 use cb_time::units::{Instant, TICKS_PER_SIM_SECOND};
 use cb_planning::{GestureID, PlanHistory, PlanResult, Prototype, PrototypeID, VersionedGesture};
 use cb_planning::construction::{Constructable, ConstructableID};
-use descartes::{Area, AreaError, LinePath, P2, WithUniqueOrthogonal};
+use descartes::{Area, AreaError, LinePath, P2, V2, WithUniqueOrthogonal};
 use ordered_float::OrderedFloat;
 use planning::{CBConstructionID, CBGestureIntent, CBPrototypeKind};
 use parking_occupancy::LaneRecord;
@@ -106,6 +106,9 @@ pub trait BusQuoteRequester {
 #[derive(Copy, Clone, Debug)]
 pub struct Stop {
     pub place: P2,
+    /// The driving direction, if there is a road.
+    pub direction: Option<V2>,
+    /// Known once the lane is part of the road network for routes.
     pub at: Option<(LaneID, PreciseLocation)>,
     /// Driving distance to the next stop.
     pub leg: Option<f32>,
@@ -209,8 +212,9 @@ impl Transit {
         for line in self.lines.iter_mut() {
             let n = line.stops.len();
             for i in 0..n {
-                let at = stops::bind(lanes.iter().map(|l| ((l.lane, l.location), &l.path)), line.stops[i].place)
-                    .and_then(|((lane, location), place)| location.map(|location| (lane, PreciseLocation { location, offset: place.offset })));
+                let found = stops::bind(lanes.iter().map(|l| ((l.lane, l.location), &l.path)), line.stops[i].place);
+                line.stops[i].direction = found.as_ref().map(|(_, place)| place.direction);
+                let at = found.and_then(|((lane, location), place)| location.map(|location| (lane, PreciseLocation { location, offset: place.offset })));
                 if at.map(|a| a.0) != line.stops[i].at.map(|a| a.0) {
                     line.stops[i].leg = None;
                     line.stops[(i + n - 1) % n].leg = None;
@@ -228,7 +232,7 @@ impl Transit {
         self.lines.push(Line {
             id: prototype.line,
             buses_wanted: prototype.buses,
-            stops: prototype.stops.iter().map(|&place| Stop { place, at: None, leg: None }).collect(),
+            stops: prototype.stops.iter().map(|&place| Stop { place, direction: None, at: None, leg: None }).collect(),
             buses: CVec::new(),
             carried: old.as_ref().map_or(0, |l| l.carried),
             revision: old.map_or(0, |l| l.revision.wrapping_add(1)),
@@ -440,12 +444,11 @@ impl Transit {
             line: line.id,
             color: line.color(),
             stops: line.stops.iter().enumerate().map(|(i, stop)| {
-                let direction = stop.at.and_then(|(lane, at)| self.lane_path(lane).map(|p| p.direction_along(at.offset)));
                 StopRenderInfo {
                     position: [stop.place.x, stop.place.y],
-                    direction: direction.map_or([1.0, 0.0], |d| [d.x, d.y]),
+                    direction: stop.direction.map_or([1.0, 0.0], |d| [d.x, d.y]),
                     waiting: waiting(line.id, i).count() as u32,
-                    on_road: stop.at.is_some(),
+                    on_road: stop.direction.is_some(),
                     reaches_next: stop.leg.is_some(),
                 }
             }).collect(),
