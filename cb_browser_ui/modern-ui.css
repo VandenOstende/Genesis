@@ -252,6 +252,12 @@ body,button,input,textarea,select,.ant-tabs,.ant-input,.ant-btn,.ant-select,.ant
 #tools-root #parking-tools .cb-bulldozer-row strong {color:#bceee1;}
 #tools-root #parking-tools .cb-bulldozer-row span {color:#e5edf1;}
 
+#tools-root #roundabout .button-icon { background-image:url('./src/planning_browser/roundabout-icon.svg'); }
+#tools-root #roundabout-tools { border-top-color:#416877;max-width:680px; }
+#tools-root #roundabout-tools .cb-bulldozer-row strong {color:#bceee1;}
+#tools-root #roundabout-tools .cb-bulldozer-row button:disabled {opacity:.42;cursor:not-allowed}
+#tools-root #roundabout-tools [data-valid=false] {color:#ffb9a8;}
+
 #tools-root #paths .button-icon { background-image:url('./src/planning_browser/paths-icon.svg'); }
 
 /* Optional native-reported traffic overview. No viewport-sampled totals. */

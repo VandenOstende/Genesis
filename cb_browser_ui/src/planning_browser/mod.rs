@@ -141,6 +141,7 @@ pub fn parking_visual(intent: Serde<CBGestureIntent>, context: Serde<Vec<CBGestu
                 match *item {
                     CBGestureIntent::Parking(ref p)=>if let Some(other)=::parking::layout(p,&roads){overlap|=::parking::physical_overlap(&lot,&other).unwrap_or(true);},
                     CBGestureIntent::Building(ref b)=>{overlap|=::parking::overlaps_parcel(&lot,&b.lot.area).unwrap_or(true);},
+                    CBGestureIntent::Roundabout(r)=>{overlap|=::parking::overlaps_parcel(&lot,&r.bounded().area()).unwrap_or(true);},
                     _=>{},
                 }
             }
@@ -162,6 +163,42 @@ pub fn parking_visual(intent: Serde<CBGestureIntent>, context: Serde<Vec<CBGestu
     ::stdweb::Value::Null
 }
 
+use transport::transport_planning::roundabout::{RoundaboutIntent, MIN_RADIUS, MAX_RADIUS};
+use transport::transport_planning::roundabout_site;
+
+/// Where a roundabout goes when the player points here.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn snap_roundabout(point: Serde<P2>, context: Serde<roundabout_site::Entries>) -> Serde<P2> {
+    if !point.0.x.is_finite() || !point.0.y.is_finite() { return point; }
+    Serde(roundabout_site::snap(point.0, &context.0, 20.0))
+}
+
+/// The ring as the simulation would build it, or why it does not fit.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn roundabout_visual(id: Serde<GestureID>, intent: Serde<CBGestureIntent>, context: Serde<roundabout_site::Entries>) -> ::stdweb::Value {
+    let ring: RoundaboutIntent = match intent.0 { CBGestureIntent::Roundabout(r) => r.bounded(), _ => return ::stdweb::Value::Null };
+    if !ring.center.x.is_finite() || !ring.center.y.is_finite() { return ::stdweb::Value::Null; }
+    let area = ring.area();
+    let outline = Mesh::from_path_as_band_asymmetric(area.primitives[0].boundary.path(), 1.0, 0.0, 0.0);
+    let (lanes, reason) = match roundabout_site::check(id.0, ring, &context.0) {
+        Ok(lanes) => (lanes.iter().map(|lane| ::transport::ui::lane_mesh(&lane.0)).sum(), None),
+        Err(reason) => {
+            let circle = ArcLinePath::circle(ring.center, ring.radius).map(|c| c.to_line_path());
+            (circle.map(|c| Mesh::from_path_as_band(&c, 3.0, 0.0)).unwrap_or_else(Mesh::empty), Some(reason.to_owned()))
+        }
+    };
+    js! { return { valid: @{reason.is_none()}, reason: @{reason}, lanes: @{to_js_mesh(&lanes)}, outline: @{to_js_mesh(&outline)} }; }
+}
+
+/// Why this road would stop an existing roundabout from working, if it does.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn roundabout_broken_by(id: Serde<GestureID>, intent: Serde<CBGestureIntent>, context: Serde<roundabout_site::Entries>) -> Option<String> {
+    roundabout_site::broken_by(id.0, intent.0, &context.0).map(|reason| reason.to_owned())
+}
+
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn roundabout_radius_limits() -> Serde<(f32, f32)> { Serde((MIN_RADIUS, MAX_RADIUS)) }
+
 /// The same resolved road bands and zone geometry used by planning. Return
 /// None for incomplete gestures, natural vegetation and history tombstones.
 #[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
@@ -171,7 +208,7 @@ pub fn bulldozer_area(intent: Serde<CBGestureIntent>) -> Serde<Option<::descarte
     // geometry, especially for partially drawn or empty plans.
     let complete = js! {
         var gesture = @{Serde(&intent.0)};
-        return Boolean(gesture.Building || (gesture.Parking && gesture.Parking.corners.length >= 3) ||
+        return Boolean(gesture.Building || gesture.Roundabout || (gesture.Parking && gesture.Parking.corners.length >= 3) ||
             (gesture.Road && gesture.Road.path && gesture.Road.path.corners.length >= 2) ||
             (gesture.Zone && gesture.Zone.boundary && gesture.Zone.boundary.corners.length >= 3) ||
             (gesture.ActivePath && gesture.ActivePath.path && gesture.ActivePath.path.corners.length >= 2));
@@ -530,7 +567,8 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
             self.master_plan.apply_update(master_update);
             let road_steps: HashMap<GestureID, StepID> = self.master_plan.gestures.pairs()
                 .filter_map(|(id, VersionedGesture(gesture, step))|
-                    if let CBGestureIntent::Road(_) = gesture.intent { Some((*id,*step)) } else { None })
+                    match gesture.intent {
+                        CBGestureIntent::Road(_) | CBGestureIntent::Roundabout(_) => Some((*id,*step)), _ => None })
                 .collect();
             // The master also changes for vegetation and buildings. Do not
             // rerun road geometry unless a real road gesture has changed.

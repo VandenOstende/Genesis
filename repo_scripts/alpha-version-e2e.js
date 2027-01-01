@@ -4,10 +4,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const {config,createManager}=require('./city-manager/manager');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','alpha-version-e2e-'));
-const runtime=process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target','manager-runtime-v12-genesis-alpha-2-visfix');
+const runtime=process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target','manager-runtime-v13-genesis-alpha-3');
 const release=JSON.parse(fs.readFileSync(path.join(runtime,'cb_browser_ui','dist','genesis-release.json'),'utf8'));
 assert.deepEqual(release,JSON.parse(fs.readFileSync(path.join(root,'GENESIS_VERSION.json'),'utf8')));
-const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.61',GENESIS_MANAGER_PORT:'13161',GENESIS_GAME_PORT:'13160',GENESIS_RUNTIME:runtime,GENESIS_SAVE_SCHEMA:'genesis-save-schema-12-mobility-grade-separated',GENESIS_MANAGED_SAVES:path.join(fixture,'cities')});
+const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.61',GENESIS_MANAGER_PORT:'13161',GENESIS_GAME_PORT:'13160',GENESIS_RUNTIME:runtime,GENESIS_SAVE_SCHEMA:'genesis-save-schema-13-roundabouts',GENESIS_MANAGED_SAVES:path.join(fixture,'cities')});
 (async()=>{
  const manager=createManager(cfg);await new Promise((resolve,reject)=>{manager.server.once('error',reject);manager.server.listen(cfg.port,cfg.host,resolve);});
  let browser;

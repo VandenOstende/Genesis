@@ -23,6 +23,8 @@ type Gestures = Vec<(GestureID, Gesture<CBGestureIntent>)>;
 
 fn gesture(intent: CBGestureIntent) -> (GestureID, Gesture<CBGestureIntent>) { (GestureID::new(), Gesture::new(intent)) }
 
+pub type GestureAt = (GestureID, Gesture<CBGestureIntent>);
+
 pub fn road(a: P2, b: P2) -> (GestureID, Gesture<CBGestureIntent>) {
     let d = (b - a).normalize();
     gesture(CBGestureIntent::Road(RoadIntent::new(

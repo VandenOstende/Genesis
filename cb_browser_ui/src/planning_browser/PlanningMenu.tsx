@@ -19,7 +19,7 @@ import { DEFAULT_ROAD_PRESET, getRoadPreset, selectedSurface, selectedVertical, 
 export function PlanningMenu({ state, planningMode, setPlanningMode, intent, setIntent, resetGesture, drawing, roadEdit, setRoadEdit, busy, canInspect, status, cancelDrawing }) {
     return <ToToolPortal>
         <Toolbar id="main-toolbar"
-            options={{inspection:{description:"Inspection",disabled:drawing||(busy&&!canInspect)},roads:{description:"Roads",disabled:drawing||busy},zoning:{description:"Zones",disabled:drawing||busy},parking:typeof window.cbRustBrowser.parking_visual==='function'?{description:"Parking",disabled:drawing||busy}:null,paths:typeof window.cbRustBrowser.new_active_path_intent==='function'?{description:"Paths",color:"#b8a78a",disabled:drawing||busy}:null,bulldozer:{description:"Bulldozer",disabled:drawing||busy}}}
+            options={{inspection:{description:"Inspection",disabled:drawing||(busy&&!canInspect)},roads:{description:"Roads",disabled:drawing||busy},roundabout:typeof window.cbRustBrowser.roundabout_visual==='function'?{description:"Roundabouts",disabled:drawing||busy}:null,zoning:{description:"Zones",disabled:drawing||busy},parking:typeof window.cbRustBrowser.parking_visual==='function'?{description:"Parking",disabled:drawing||busy}:null,paths:typeof window.cbRustBrowser.new_active_path_intent==='function'?{description:"Paths",color:"#b8a78a",disabled:drawing||busy}:null,bulldozer:{description:"Bulldozer",disabled:drawing||busy}}}
             value={planningMode||'inspection'}
             onChange={mode=>{
                 if(drawing||(busy&&!(mode==='inspection'&&canInspect)))return;

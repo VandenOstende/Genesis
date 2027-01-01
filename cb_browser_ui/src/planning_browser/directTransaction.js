@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 // One private server-side transaction per completed construction action.
 // Never infer ownership from the list of existing projects.
+const masterEntries=master=>Object.entries(master||{}).map(([id,v])=>[id,v?.[0]?.intent]).filter(([,intent])=>intent&&intent!=='Bulldozed');
 export class DirectTransaction {
     constructor(api, makeId, select, changed) {
         Object.assign(this,{api,makeId,select,changed,id:null,phase:'idle',expected:0,target:null,projects:{},status:''});
@@ -33,7 +34,7 @@ export class DirectTransaction {
         } else if(this.phase==='finishing' && project && project.undoable_history.length>=this.expected) {
             const gesture=project.undoable_history.slice().reverse().map(step=>step.gestures[this.target]).find(Boolean);
             if(!gesture || !this.valid(gesture.intent)) {
-                this.phase='ready'; this.abandon(); this.message('Invalid geometry. Drawing not constructed.');
+                const reason=this.reason; this.phase='ready'; this.abandon(); this.message(reason?'Invalid: '+reason:'Invalid geometry. Drawing not constructed.');
                 return;
             }
             // Stop asking for this project's preview before native removes it.
@@ -49,6 +50,10 @@ export class DirectTransaction {
     }
     valid(intent,id=this.target) {
         if(intent==='Bulldozed') return true;
+        this.reason=null;
+        if(intent?.Roundabout) {
+            try {const site=this.api.roundabout_visual(id,intent,masterEntries(this.master));this.reason=site?.reason||null;return site?.valid===true;} catch(_){return false;}
+        }
         const points=intent?.Road?.path?.corners || intent?.ActivePath?.path?.corners || intent?.Zone?.boundary?.corners || intent?.Parking?.corners?.map(position=>({position}));
         const minimum=intent?.Road||intent?.ActivePath?2:3;
         if(!points || points.length<minimum || !points.every(p=>p.position?.every(Number.isFinite))) return false;
@@ -59,6 +64,9 @@ export class DirectTransaction {
         }
         if(intent?.Road&&typeof this.api.road_shape_validation==='function'){
             try { if(!this.api.road_shape_validation(intent,points.map(p=>p.position)))return false; } catch(_){return false;}
+        }
+        if(intent?.Road&&id&&typeof this.api.roundabout_broken_by==='function'&&Object.values(this.master||{}).some(v=>v?.[0]?.intent?.Roundabout)) {
+            try {const broken=this.api.roundabout_broken_by(id,intent,masterEntries(this.master));if(broken){this.reason='This road would break a roundabout: '+broken.charAt(0).toLowerCase()+broken.slice(1)+'.';return false;}} catch(_){return false;}
         }
         if(intent?.Parking) {
             try {const context=Object.values(this.master||{}).map(v=>v?.[0]?.intent).filter(Boolean);return this.api.parking_visual(intent,context)?.valid===true;} catch(_){return false;}
@@ -81,7 +89,7 @@ export class DirectTransaction {
     }
     set(projectId,id,intent,commit,finish=false) {
         if(!this.ready(projectId)||(this.target&&this.target!==id))return false;
-        if(commit && finish && !this.valid(intent,id)){this.message('Invalid geometry. Change the shape and try again.');return false;}
+        if(commit && finish && !this.valid(intent,id)){this.message(this.reason?'Invalid: '+this.reason:'Invalid geometry. Change the shape and try again.');return false;}
         this.api.set_intent(projectId,id,intent,commit);
         if(commit){this.expected++;this.target=id;}
         if(finish)this.finish(projectId,id);
@@ -92,7 +100,7 @@ export class DirectTransaction {
         const project=this.projects[this.id];
         if(project?.undoable_history.length>=this.expected) {
             const gesture=project.undoable_history.slice().reverse().map(step=>step.gestures[id]).find(Boolean);
-            if(!gesture || !this.valid(gesture.intent)){if(gesture?.intent?.Road?.vertical&&gesture.intent.Road.vertical!=='Ground'){this.message(this.gradeError?'Invalid structure: '+this.gradeError:'Invalid structure. Draw a straight road at least 250 m long, with unobstructed approaches.');}else this.message('Draw at least two road/path points or three non-collinear area points. Parking must fit bays and touch road frontage without overlap.');return false;}
+            if(!gesture || !this.valid(gesture.intent)){if(gesture?.intent?.Road?.vertical&&gesture.intent.Road.vertical!=='Ground'){this.message(this.gradeError?'Invalid structure: '+this.gradeError:'Invalid structure. Draw a straight road at least 250 m long, with unobstructed approaches.');}else if(this.reason)this.message('Invalid: '+this.reason);else this.message('Draw at least two road/path points or three non-collinear area points. Parking must fit bays and touch road frontage without overlap.');return false;}
         }
         this.phase='finishing'; this.message('Finishing construction...');
         // A final click can arrive just after the preceding point update. Wait

@@ -8,7 +8,7 @@ extern crate ctrlc;
 
 const VERSION: &str = include_str!("../.version");
 // Storage layout changed: never open old mmap saves with the new actor schema.
-const SAVE_VERSION: &str = "genesis-save-schema-12-mobility-grade-separated";
+const SAVE_VERSION: &str = "genesis-save-schema-13-roundabouts";
 
 mod init;
 mod browser_ui_server;

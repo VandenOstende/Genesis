@@ -6,8 +6,10 @@ import uuid from '../uuid';
 import { SharedState } from '../genesis';
 import { snapRoadPoint, fitRoadDirections, roadDraftValid } from './roadInteraction';
 import { snapActivePoint } from './activePaths';
+import { snapToRoundabout } from './roundabouts';
 
 export default function GestureCanvas({ tx, state, currentProject, editedGesture, setEditedGesture, latestIntent, roadEditRef, addToEnd, setAddToEnd }: { tx:any, state: SharedState, currentProject, editedGesture, setEditedGesture, latestIntent, roadEditRef, addToEnd, setAddToEnd }) {
+    const snapRoad = (api, roads, point, excluded = null) => snapToRoundabout(state.planning.master.gestures, point) || snapRoadPoint(api, roads, point, excluded);
     const { finishGestureDistance } = useSettings().planning;
 
     const lastClick = useRef<[number, number] | null>(null);
@@ -65,12 +67,12 @@ export default function GestureCanvas({ tx, state, currentProject, editedGesture
         cursorActive="pointer"
         onEvent={e => {
             if (e.hover && e.hover.now) {
-                if (editedGesture) { const i = getGestureAsOf(state, currentProject, editedGesture)?.intent; const point = i?.Road ? (i.Road.vertical&&i.Road.vertical!=="Ground"?e.hover.now:snapRoadPoint(window.cbRustBrowser, state.planning.rendering.roadInfos, e.hover.now, editedGesture)) : i?.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,i,e.hover.now,editedGesture) : e.hover.now; addControlPoint(point, false); }
+                if (editedGesture) { const i = getGestureAsOf(state, currentProject, editedGesture)?.intent; const point = i?.Road ? (i.Road.vertical&&i.Road.vertical!=="Ground"?e.hover.now:snapRoad(window.cbRustBrowser, state.planning.rendering.roadInfos, e.hover.now, editedGesture)) : i?.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,i,e.hover.now,editedGesture) : e.hover.now; addControlPoint(point, false); }
             }
             if (e.drag && e.drag.end && (e.drag.button===undefined||e.drag.button===0) && vec3.dist(e.drag.start,e.drag.end)<finishGestureDistance) {
                 if (editedGesture) {
                     const i = getGestureAsOf(state, currentProject, editedGesture)?.intent;
-                    const point = i?.Road ? (i.Road.vertical&&i.Road.vertical!=="Ground"?e.drag.end:snapRoadPoint(window.cbRustBrowser, state.planning.rendering.roadInfos, e.drag.end, editedGesture)) : i?.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,i,e.drag.end,editedGesture) : e.drag.end;
+                    const point = i?.Road ? (i.Road.vertical&&i.Road.vertical!=="Ground"?e.drag.end:snapRoad(window.cbRustBrowser, state.planning.rendering.roadInfos, e.drag.end, editedGesture)) : i?.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,i,e.drag.end,editedGesture) : e.drag.end;
                     const corners=i?.Road?.path?.corners||i?.ActivePath?.path?.corners||i?.Zone?.boundary?.corners||i?.Parking?.corners?.map(position=>({position}));
                     const committedEnd=corners && corners[addToEnd?corners.length-1:0]?.position;
                     const last=lastClick.current||committedEnd;
@@ -80,7 +82,7 @@ export default function GestureCanvas({ tx, state, currentProject, editedGesture
                         if(addControlPoint(point, true))setPreviousClick(point);
                     }
                 } else if (latestIntent.current) {
-                    const point = latestIntent.current.Road ? (latestIntent.current.Road.vertical&&latestIntent.current.Road.vertical!=="Ground"?e.drag.end:snapRoadPoint(window.cbRustBrowser, state.planning.rendering.roadInfos, e.drag.end)) : latestIntent.current.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,latestIntent.current,e.drag.end) : e.drag.end;
+                    const point = latestIntent.current.Road ? (latestIntent.current.Road.vertical&&latestIntent.current.Road.vertical!=="Ground"?e.drag.end:snapRoad(window.cbRustBrowser, state.planning.rendering.roadInfos, e.drag.end)) : latestIntent.current.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,latestIntent.current,e.drag.end) : e.drag.end;
                     startNewGesture(point);
                 }
             }

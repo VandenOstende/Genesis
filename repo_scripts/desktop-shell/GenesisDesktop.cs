@@ -54,7 +54,7 @@ internal sealed class GenesisOptions
         string selectedRuntime = option("--runtime", Env("GENESIS_RUNTIME", null));
         if (String.IsNullOrEmpty(selectedRuntime)) throw new ArgumentException("Start Genesis with its Latest launcher, or specify the verified --runtime.");
         o.Runtime = Path.GetFullPath(selectedRuntime);
-        o.Schema = option("--schema", Env("GENESIS_SAVE_SCHEMA", "genesis-save-schema-12-mobility-grade-separated"));
+        o.Schema = option("--schema", Env("GENESIS_SAVE_SCHEMA", "genesis-save-schema-13-roundabouts"));
         o.Host = option("--host", Env("GENESIS_MANAGER_HOST", "127.0.0.18"));
         o.Port = Int32.Parse(option("--port", Env("GENESIS_MANAGER_PORT", "1261")));
         o.GamePort = Int32.Parse(option("--game-port", Env("GENESIS_GAME_PORT", "1260")));

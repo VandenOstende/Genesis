@@ -29,15 +29,16 @@ function config(env=process.env) {
     if(!/^127\.0\.0\.[1-9][0-9]{0,2}$/.test(host)||Number(host.split('.').pop())>254) throw Error('Manager is local-only.');
     const port=Number(env.GENESIS_MANAGER_PORT||1261), gamePort=Number(env.GENESIS_GAME_PORT||1260);
     if(![port,gamePort].every(v=>Number.isInteger(v)&&v>1024&&v<65536)||port===gamePort||[port,gamePort].includes(9999)) throw Error('Invalid local ports');
-    const schema=env.GENESIS_SAVE_SCHEMA||'genesis-save-schema-12-mobility-grade-separated';
+    const schema=env.GENESIS_SAVE_SCHEMA||'genesis-save-schema-13-roundabouts';
     const compatibility=JSON.parse(env.GENESIS_COMPAT_RUNTIMES||'{}');
     if(!compatibility||Array.isArray(compatibility)||typeof compatibility!=='object')throw Error('Compatibility runtimes must be an explicit schema map.');
     const runtimes=Object.fromEntries(Object.entries(compatibility).map(([key,value])=>{if(!/^genesis-save-schema-[a-zA-Z0-9-]+$/.test(key)||typeof value!=='string')throw Error('Invalid compatibility runtime');return [key,path.resolve(value)];}));
     if(env.GENESIS_COMPAT_RUNTIME4) runtimes['genesis-save-schema-4-modern-rust-materials']=path.resolve(env.GENESIS_COMPAT_RUNTIME4);
     if(env.GENESIS_COMPAT_RUNTIME8) runtimes['genesis-save-schema-8-direct-construction']=path.resolve(env.GENESIS_COMPAT_RUNTIME8);
     if(env.GENESIS_COMPAT_RUNTIME10) runtimes['genesis-save-schema-10-parking-active-paths-queuefix']=path.resolve(env.GENESIS_COMPAT_RUNTIME10);
+    if(env.GENESIS_COMPAT_RUNTIME12) runtimes['genesis-save-schema-12-mobility-grade-separated']=path.resolve(env.GENESIS_COMPAT_RUNTIME12);
     if(env.GENESIS_COMPAT_RUNTIME11) runtimes['genesis-save-schema-11-mobility-guarded']=path.resolve(env.GENESIS_COMPAT_RUNTIME11);
-    return {runtimes,repository:repoName(env.GENESIS_GITHUB_REPOSITORY||DEFAULT_REPOSITORY),host,port,gamePort,gameUrl:`http://${host}:${gamePort}/`,origin:`http://${host}:${port}`,schema,runtime:path.resolve(env.GENESIS_RUNTIME||path.join(project,'target','manager-runtime-v12-genesis-alpha-2-visfix')),saveRoot:path.resolve(env.GENESIS_MANAGED_SAVES||path.join(userDataRoot(),'Saves'))};
+    return {runtimes,repository:repoName(env.GENESIS_GITHUB_REPOSITORY||DEFAULT_REPOSITORY),host,port,gamePort,gameUrl:`http://${host}:${gamePort}/`,origin:`http://${host}:${port}`,schema,runtime:path.resolve(env.GENESIS_RUNTIME||path.join(project,'target','manager-runtime-v13-genesis-alpha-3')),saveRoot:path.resolve(env.GENESIS_MANAGED_SAVES||path.join(userDataRoot(),'Saves'))};
 }
 function releaseVersion(runtime){
     try{

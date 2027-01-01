@@ -7,7 +7,7 @@ const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core')
 const {config,createManager,userDataRoot}=require('./city-manager/manager');
 const root=path.resolve(__dirname,'..'),saves=path.resolve(process.argv[2]||''),only=process.argv[3],octet=process.argv[4]||'71';
 if(!process.argv[2]||saves.toLowerCase()===path.join(userDataRoot(),'Saves').toLowerCase())throw Error('Provide a disposable copy of the saves folder.');
-const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.'+octet,GENESIS_MANAGER_PORT:'13171',GENESIS_GAME_PORT:'13170',GENESIS_MANAGED_SAVES:saves,GENESIS_RUNTIME:process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target','manager-runtime-v12-genesis-alpha-2-visfix'),GENESIS_COMPAT_RUNTIME4:path.join(root,'target','manager-runtime'),GENESIS_COMPAT_RUNTIME8:path.join(root,'target','manager-runtime-v8-intersections')});
+const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.'+octet,GENESIS_MANAGER_PORT:'13171',GENESIS_GAME_PORT:'13170',GENESIS_MANAGED_SAVES:saves,GENESIS_RUNTIME:process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target','manager-runtime-v13-genesis-alpha-3'),GENESIS_COMPAT_RUNTIME4:path.join(root,'target','manager-runtime'),GENESIS_COMPAT_RUNTIME8:path.join(root,'target','manager-runtime-v8-intersections')});
 (async()=>{
  const manager=createManager(cfg);await new Promise((resolve,reject)=>{manager.server.once('error',reject);manager.server.listen(cfg.port,cfg.host,resolve);});
  const post=(route,body)=>fetch(cfg.origin+route,{method:'POST',headers:{Origin:cfg.origin,'Content-Type':'application/json','X-Genesis-Token':manager.token},body:JSON.stringify(body||{})});

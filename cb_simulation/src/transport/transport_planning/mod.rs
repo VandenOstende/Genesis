@@ -14,6 +14,7 @@ use planning::{CBPrototypeKind, CBGestureIntent};
 mod intersection_connections;
 mod junction_markings;
 pub mod roundabout;
+pub mod roundabout_site;
 use self::roundabout::RoundaboutIntent;
 pub mod smooth_path;
 pub mod vertical_planning;
