@@ -61,6 +61,10 @@ impl LinkID {
         world.send(self.as_raw(), MSG_Link_pathfinding_tick());
     }
     
+    pub fn become_landmark(self, world: &mut World) {
+        world.send(self.as_raw(), MSG_Link_become_landmark());
+    }
+    
     pub fn query_routes(self, requester: LinkID, connection_cost: f32, world: &mut World) {
         world.send(self.as_raw(), MSG_Link_query_routes(requester, connection_cost));
     }
@@ -94,6 +98,7 @@ impl LinkID {
         system.register_trait_message::<MSG_Link_after_route_forgotten>();
         system.register_trait_message::<MSG_Link_on_native_location_changed>();
         system.register_trait_message::<MSG_Link_pathfinding_tick>();
+        system.register_trait_message::<MSG_Link_become_landmark>();
         system.register_trait_message::<MSG_Link_query_routes>();
         system.register_trait_message::<MSG_Link_on_routes>();
         system.register_trait_message::<MSG_Link_forget_routes>();
@@ -120,6 +125,12 @@ impl LinkID {
         system.add_handler::<Act, _, _>(
             |&MSG_Link_pathfinding_tick(), instance, world| {
                 instance.pathfinding_tick(world); Fate::Live
+            }, false
+        );
+        
+        system.add_handler::<Act, _, _>(
+            |&MSG_Link_become_landmark(), instance, world| {
+                instance.become_landmark(world); Fate::Live
             }, false
         );
         
@@ -173,6 +184,8 @@ struct MSG_Link_after_route_forgotten(pub Location);
 struct MSG_Link_on_native_location_changed();
 #[derive(Copy, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Link_pathfinding_tick();
+#[derive(Copy, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Link_become_landmark();
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Link_query_routes(pub LinkID, pub f32);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]

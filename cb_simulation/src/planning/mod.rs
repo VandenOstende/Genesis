@@ -55,6 +55,7 @@ pub enum CBGestureIntent {
     Bulldozed,
     Parking(::parking::ParkingIntent),
     ActivePath(::transport::active_path::ActivePathIntent),
+    Roundabout(::transport::transport_planning::roundabout::RoundaboutIntent),
 }
 
 impl GestureIntent for CBGestureIntent {}
@@ -82,6 +83,7 @@ pub fn bulldozer_area(intent: &CBGestureIntent) -> Option<::descartes::Area> {
         CBGestureIntent::Building(ref b) => Some(b.lot.area.clone()),
         CBGestureIntent::Parking(ref p) => ::parking::parking_area(p),
         CBGestureIntent::ActivePath(ref p) => p.area(),
+        CBGestureIntent::Roundabout(r) => Some(r.bounded().area()),
         _ => None,
     }
 }

@@ -1,0 +1,287 @@
+//! Real planner, real lane actors, real trips. Time advances as in the game.
+use super::*;
+use cb_planning::{Gesture, Plan};
+use cb_time::{actors::TemporalID, units::Instant};
+use kay::{ActorSystem, Fate, Networking, Tuning, TypedID};
+use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc};
+use transport::lane::{Lane, LaneID};
+use transport::pathfinding::Location;
+use transport::pathfinding::trip::{take_vertical_test_results, TripFate, TripID};
+
+const TICK: f32 = 1.0 / 3.0;
+type Entry = (GestureID, Gesture<CBGestureIntent>);
+
+fn road(a: P2, b: P2, lanes: usize) -> Entry {
+    let d = (b - a).normalize();
+    (GestureID::new(), Gesture::new(CBGestureIntent::Road(RoadIntent::new(
+        vec![Corner::new(a, Some(d), Some(d)), Corner::new(b, Some(d), Some(d))],
+        RoadLaneConfig::bounded(lanes, lanes, RoadSurface::Asphalt)))))
+}
+
+fn arm(degrees: N, lanes: usize) -> Entry {
+    let angle = degrees.to_radians();
+    road(P2::new(0., 0.), P2::new(angle.cos() * 150., angle.sin() * 150.), lanes)
+}
+
+fn ring(radius: N) -> Entry {
+    (GestureID::new(), Gesture::new(CBGestureIntent::Roundabout(RoundaboutIntent {
+        center: P2::new(0., 0.), radius,
+    })))
+}
+
+fn history(entries: Vec<Entry>) -> PlanHistory<CBGestureIntent> {
+    PlanHistory::new().and_then(std::iter::once(&Plan::from_gestures(entries)))
+}
+
+fn plan(entries: Vec<Entry>) -> Vec<Prototype<CBPrototypeKind>> {
+    calculate_prototypes(&history(entries), &PlanResult::new()).unwrap()
+}
+
+fn rings(prototypes: &[Prototype<CBPrototypeKind>]) -> Vec<&IntersectionPrototype> {
+    prototypes.iter().filter_map(|p| match p.kind {
+        CBPrototypeKind::Road(RoadPrototype::Intersection(ref i)) if i.is_roundabout() => Some(i),
+        _ => None,
+    }).collect()
+}
+
+#[derive(Clone)]
+struct Seen { path: LinePath, internal: bool, location: Option<Location>, routes: HashSet<Location>, cars: Vec<(TripID, N, N)> }
+#[derive(Copy, Clone)] struct Look;
+
+struct World { sys: Option<Box<ActorSystem>>, seen: Rc<RefCell<HashMap<LaneID, Seen>>>, tick: usize, save: std::path::PathBuf }
+
+impl World {
+    fn open(save: std::path::PathBuf, tick: usize) -> Self {
+        let seen = Rc::new(RefCell::new(HashMap::new()));
+        let mut sys = Box::new(ActorSystem::new_mmap_persisted(
+            Networking::new(0, vec!["127.0.0.1:0".into()], 500_000, 2, 5), &save,
+            Tuning { instance_chunk_size: 256 * 1024, instance_entry_chunk_size: 64 * 1024,
+                instance_versions_chunk_size: 64 * 1024, instance_free_chunk_size: 64 * 1024, inbox_queue_chunk_size: 256 * 1024 }));
+        ::setup_common(&mut sys);
+        let out = seen.clone();
+        sys.add_handler::<Lane, Look, _>(move |_, lane, _| {
+            out.borrow_mut().insert(lane.id, Seen {
+                path: lane.construction.path.clone(), internal: lane.on_roundabout(),
+                location: lane.pathfinding.location, routes: lane.pathfinding.routes.keys().cloned().collect(),
+                cars: lane.microtraffic.cars.iter().map(|c| (c.trip, *c.position, c.velocity)).collect(),
+            });
+            Fate::Live
+        }, false);
+        World { sys: Some(sys), seen, tick, save }
+    }
+    fn new(prototypes: &[Prototype<CBPrototypeKind>]) -> Self {
+        let base = std::env::var_os("GENESIS_ROUNDABOUT_TEST_MMAP_ROOT").map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let save = base.join(format!("genesis-roundabout-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&save).unwrap();
+        let mut w = Self::open(save, 0);
+        let sys = w.sys.as_mut().unwrap();
+        let world = &mut sys.world();
+        ::cb_util::log::spawn(world);
+        ::parking_occupancy::spawn(world);
+        ::cb_planning::construction::spawn::<CBPrototypeKind>(world);
+        sys.process_all_messages();
+        let construction = ::planning::CBConstructionID::global_first(world);
+        for p in prototypes {
+            if let CBPrototypeKind::Road(ref r) = p.kind { r.construct(p.id, construction, world); }
+        }
+        sys.process_all_messages();
+        w
+    }
+    fn reopen(mut self) -> Self {
+        assert_eq!(self.sys.as_mut().unwrap().validate_compact_state(), Ok(()));
+        let (save, tick) = (self.save.clone(), self.tick);
+        drop(self.sys.take());
+        Self::open(save, tick)
+    }
+    fn step(&mut self) {
+        self.tick += 1;
+        let sys = self.sys.as_mut().unwrap();
+        TemporalID::global_broadcast(&mut sys.world()).tick(TICK, Instant::new(self.tick), &mut sys.world());
+        sys.process_all_messages();
+        assert!(!sys.panic_happened);
+    }
+    fn look(&mut self) -> HashMap<LaneID, Seen> {
+        self.seen.borrow_mut().clear();
+        let sys = self.sys.as_mut().unwrap();
+        let world = &mut sys.world();
+        let all = LaneID::global_broadcast(world).as_raw();
+        world.send(all, Look);
+        sys.process_all_messages();
+        self.seen.borrow().clone()
+    }
+    fn drive(&mut self, from: LaneID, to: LaneID) -> TripID {
+        let sys = self.sys.as_mut().unwrap();
+        let id = TripID::spawn(from.into(), to.into(), None, None, Instant::new(self.tick), &mut sys.world());
+        sys.process_all_messages();
+        id
+    }
+    /// Lanes towards and away from the ring, in order of angle.
+    fn arms(&mut self, outer: N) -> (Vec<LaneID>, Vec<LaneID>) {
+        let seen = self.look();
+        let mut sides = (Vec::new(), Vec::new());
+        for (id, l) in seen.iter().filter(|(_, l)| !l.internal && l.path.length() > 30.) {
+            let (a, b) = (l.path.start().coords.norm(), l.path.end().coords.norm());
+            if b < outer + 1. { sides.0.push((OrderedFloat(l.path.end().y.atan2(l.path.end().x)), *id)); }
+            else if a < outer + 1. { sides.1.push((OrderedFloat(l.path.start().y.atan2(l.path.start().x)), *id)); }
+        }
+        sides.0.sort_by_key(|e| e.0);
+        sides.1.sort_by_key(|e| e.0);
+        (sides.0.into_iter().map(|e| e.1).collect(), sides.1.into_iter().map(|e| e.1).collect())
+    }
+    fn wait_for_routes(&mut self, from: &[LaneID], to: &[LaneID]) {
+        for _ in 0..6000 {
+            self.step();
+            if self.tick % 200 == 0 {
+                let seen = self.look();
+                if from.iter().all(|f| to.iter().all(|t| seen[t].location.map_or(false, |l|
+                    seen[f].routes.contains(&l) || seen[f].routes.contains(&l.landmark_destination())))) {
+                    println!("routes ready at tick {}", self.tick);
+                    return;
+                }
+            }
+        }
+        panic!("no routes across the roundabout");
+    }
+}
+impl Drop for World { fn drop(&mut self) { drop(self.sys.take()); } }
+
+/// Smallest gap between two car bodies (4.5 by 1.8 m, as drawn).
+fn closest(seen: &HashMap<LaneID, Seen>) -> (N, String) {
+    let cars = seen.values().flat_map(|l| l.cars.iter().map(move |c| {
+        let at = c.1.max(0.).min(l.path.length());
+        (c.0, l.path.along(at), l.path.direction_along(at), c.2, l.internal)
+    })).collect::<Vec<_>>();
+    let mut best = (std::f32::INFINITY, String::new());
+    for (i, a) in cars.iter().enumerate() {
+        for b in &cars[i + 1..] {
+            if (!a.4 && !b.4) || (a.1 - b.1).norm() > 8. { continue; }
+            for &x in &[-1.35f32, -0.45, 0.45, 1.35] { for &y in &[-1.35f32, -0.45, 0.45, 1.35] {
+                let gap = ((a.1 + a.2 * x) - (b.1 + b.2 * y)).norm() - 1.8;
+                if gap < best.0 { best = (gap, format!("{:?} {:?} v{:.1} / {:?} {:?} v{:.1}", a.0, a.1, a.3, b.0, b.1, b.3)); }
+            } }
+        }
+    }
+    best
+}
+
+fn on_thread(f: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new().stack_size(32 * 1024 * 1024).spawn(f).unwrap().join().unwrap();
+}
+
+#[test]
+fn crossing_roads_and_any_reasonable_arms_become_one_ring() {
+    let through = vec![ring(18.), road(P2::new(-150., 0.), P2::new(150., 0.), 1), road(P2::new(0., -150.), P2::new(0., 150.), 1)];
+    for (entries, arms) in vec![
+        (through, 4),
+        (vec![ring(18.), arm(0., 1), arm(90., 1), arm(180., 1), arm(270., 1)], 4),
+        (vec![ring(18.), arm(20., 1), arm(130., 1), arm(250., 1)], 3),
+        (vec![ring(30.), arm(0., 1), arm(72., 1), arm(144., 1), arm(216., 1), arm(288., 1)], 5),
+        (vec![ring(26.), arm(0., 2), arm(90., 2), arm(180., 2), arm(270., 2)], 8),
+    ] {
+        let prototypes = plan(entries);
+        let found = rings(&prototypes);
+        assert_eq!(found.len(), 1, "{} arms", arms);
+        assert!(!found[0].is_signalized_junction());
+        let lanes = found[0].connecting_lanes.get(roundabout::key()).unwrap();
+        // Per road lane one entry, one exit and the two ring pieces between them.
+        assert_eq!(lanes.len(), 4 * arms);
+        assert!(lanes.iter().all(|l| l.1.is_empty()));
+    }
+}
+
+#[test]
+fn impossible_roundabouts_stay_ordinary_junctions() {
+    for entries in vec![
+        vec![ring(16.), arm(0., 1), arm(20., 1), arm(180., 1)],
+        vec![ring(16.), road(P2::new(-150., 18.), P2::new(150., 18.), 1)],
+    ] {
+        let prototypes = plan(entries);
+        assert!(rings(&prototypes).is_empty());
+        assert!(prototypes.iter().any(|p| match p.kind {
+            CBPrototypeKind::Road(RoadPrototype::Intersection(ref i)) => i.connecting_lanes.values().any(|g| !g.is_empty()),
+            _ => false,
+        }));
+    }
+}
+
+#[test]
+fn adding_a_road_rebuilds_the_ring_and_unrelated_roads_do_not() {
+    let base = vec![ring(18.), arm(0., 1), arm(90., 1), arm(180., 1)];
+    let id = |h: &PlanHistory<CBGestureIntent>| {
+        let p = calculate_prototypes(h, &PlanResult::new()).unwrap();
+        let found = p.iter().filter(|p| match p.kind {
+            CBPrototypeKind::Road(RoadPrototype::Intersection(ref i)) => i.is_roundabout(), _ => false,
+        }).map(|p| (p.id, p.kind.clone())).next().unwrap();
+        found
+    };
+    let first = history(base);
+    let far = first.and_then(std::iter::once(&Plan::from_gestures(vec![road(P2::new(400., 0.), P2::new(600., 0.), 1)])));
+    let more = first.and_then(std::iter::once(&Plan::from_gestures(vec![arm(270., 1)])));
+    use cb_planning::construction::PrototypeKind;
+    assert!(id(&first).1.morphable_from(&id(&far).1));
+    assert!(!id(&first).1.morphable_from(&id(&more).1));
+    assert!(id(&first).0 != id(&more).0);
+}
+
+/// Steady traffic in all directions. Returns arrivals and the smallest gap.
+fn flow(entries: Vec<Entry>, outer: N, every: usize, ticks: usize) -> (usize, usize, N, usize) {
+    let mut w = World::new(&plan(entries));
+    let (from, to) = w.arms(outer);
+    assert!(!from.is_empty() && from.len() == to.len());
+    w.wait_for_routes(&from, &to);
+    take_vertical_test_results();
+    let (mut started, mut arrived, mut gap, mut most, mut where_, mut slowest) =
+        (HashMap::new(), 0, std::f32::INFINITY, 0, String::new(), 0);
+    let begin = w.tick;
+    let mut n = 0;
+    while w.tick < begin + ticks || (!started.is_empty() && w.tick < begin + 2 * ticks) {
+        w.step();
+        let seen = w.look();
+        let now = closest(&seen);
+        if now.0 < 0. && gap >= 0. { println!("FIRST TOUCH tick {} {} {}", w.tick, now.0, now.1); }
+        if now.0 < gap { gap = now.0; where_ = format!("tick {}: {}", w.tick, now.1); }
+        most = most.max(seen.values().filter(|l| l.internal).map(|l| l.cars.len()).sum());
+        if w.tick < begin + ticks && w.tick % every == 0 {
+            for (i, lane) in from.iter().enumerate() {
+                if seen[lane].cars.first().map_or(true, |c| c.1 > 15.) {
+                    n += 1;
+                    let id = w.drive(*lane, to[(i + 1 + n % to.len()) % to.len()]);
+                    started.insert(id, w.tick);
+                }
+            }
+        }
+        for (id, fate) in take_vertical_test_results() {
+            let since = started.remove(&id).expect("known trip ends once");
+            assert!(matches!(fate, TripFate::Success(_)), "{:?} {:?}", id, fate);
+            if w.tick % 50 == 0 || w.tick - since > 3000 { println!("trip {:?} {} ticks", id, w.tick - since); }
+            slowest = slowest.max(w.tick - since);
+            arrived += 1;
+        }
+    }
+    println!("FLOW started {} arrived {} left {} max on ring {} gap {:.2} slowest {} ticks | {}", n, arrived, started.len(), most, gap, slowest, where_);
+    assert!(started.is_empty(), "every car arrives: {:?} {:?}", started, w.look().values().filter(|l| !l.cars.is_empty()).map(|l| (l.internal, l.path.length(), l.path.start(), l.path.end(), l.cars.clone())).collect::<Vec<_>>());
+    (arrived, most, gap, slowest)
+}
+
+fn four(lanes: usize) -> Vec<Entry> { vec![arm(0., lanes), arm(90., lanes), arm(180., lanes), arm(270., lanes)] }
+
+#[test]
+fn light_traffic_flows_without_touching() {
+    on_thread(|| {
+        let mut e = four(1); e.push(ring(18.));
+        let r = flow(e, 27., 600, 9000);
+        assert!(r.2 > 0.);
+    });
+}
+
+#[test]
+fn heavy_traffic_shares_the_ring_and_every_arm_gets_through() {
+    on_thread(|| {
+        let mut e = four(1); e.push(ring(18.));
+        let ring = flow(e, 27., 60, 12000);
+        let signals = flow(four(1), 15., 60, 12000);
+        println!("COMPARE ring {:?} signals {:?}", ring, signals);
+        assert!(ring.1 >= 3 && ring.2 > 0.);
+    });
+}

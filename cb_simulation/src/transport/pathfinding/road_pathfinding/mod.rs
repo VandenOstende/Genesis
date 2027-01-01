@@ -121,6 +121,16 @@ impl Link for Lane {
     }
 }
 
+impl Lane {
+    /// A road leaving a roundabout has a single predecessor, so it would never
+    /// become a landmark like the roads leaving an ordinary junction.
+    pub fn seed_landmark_after_roundabout(&mut self, world: &mut World) {
+        if self.pathfinding.location.is_none() && self.can_be_landmark() {
+            self.become_landmark(world);
+        }
+    }
+}
+
 pub fn on_unbuild(lane: &Lane, world: &mut World) {
     for attachee in &lane.pathfinding.attachees {
         attachee.location_changed(lane.pathfinding.location, None, world);

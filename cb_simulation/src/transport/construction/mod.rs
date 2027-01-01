@@ -77,6 +77,16 @@ impl RoadPrototype {
                     })
                     .collect::<Vec<_>>();
 
+                if intersection.is_roundabout() {
+                    let paths = intersection.connecting_lanes.values()
+                        .flat_map(|group| group.iter().map(|lane| lane.0.clone()));
+                    let lanes = ids.iter().cloned().zip(paths).collect::<Vec<_>>();
+                    for (reporter, rule) in super::transport_planning::roundabout::yield_rules(&lanes) {
+                        reporter.add_yield_rule(rule, world);
+                    }
+                    return ids.into_iter().map(std::convert::Into::into).collect();
+                }
+
                 for id in &ids {
                     id.start_connecting_overlaps(
                         ids.iter().filter(|&other| other != id).cloned().collect(),
@@ -178,6 +188,10 @@ impl Lane {
         }
         report_to.action_done(id.into(), world);
         Lane::spawn(id, path, on_intersection, signal_controlled, timings, surface, grade, world)
+    }
+
+    pub fn add_yield_rule(&mut self, rule: Interaction, _: &mut World) {
+        self.connectivity.interactions.push(rule);
     }
 
     pub fn start_connecting_overlaps(&mut self, lanes: &CVec<LaneID>, world: &mut World) {

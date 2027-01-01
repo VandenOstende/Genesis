@@ -54,18 +54,7 @@ pub trait Link: Actor {
                 );
             }
         } else if self.can_be_landmark() && (self.predecessors().len() >= MIN_LANDMARK_INCOMING || self.can_seed_grade_landmark()) {
-            *self.core_mut() = PathfindingCore {
-                location: Some(Location::landmark(self.id_as())),
-                hops_from_landmark: 0,
-                learned_landmark_from: Some(self.id_as()),
-                routes: CHashMap::new(),
-                routes_changed: true,
-                query_routes_next_tick: false,
-                tell_to_forget_next_tick: CVec::new(),
-                routing_timeout: ROUTING_TIMEOUT_AFTER_CHANGE,
-                attachees: self.core().attachees.clone(),
-            };
-            self.on_native_location_changed(world);
+            self.become_landmark(world);
         }
 
         if self.core().routing_timeout > 0 {
@@ -98,6 +87,21 @@ pub trait Link: Actor {
                 self.core_mut().routes_changed = false;
             }
         }
+    }
+
+    fn become_landmark(&mut self, world: &mut World) {
+        *self.core_mut() = PathfindingCore {
+            location: Some(Location::landmark(self.id_as())),
+            hops_from_landmark: 0,
+            learned_landmark_from: Some(self.id_as()),
+            routes: CHashMap::new(),
+            routes_changed: true,
+            query_routes_next_tick: false,
+            tell_to_forget_next_tick: CVec::new(),
+            routing_timeout: ROUTING_TIMEOUT_AFTER_CHANGE,
+            attachees: self.core().attachees.clone(),
+        };
+        self.on_native_location_changed(world);
     }
 
     fn query_routes(&mut self, requester: LinkID, connection_cost: f32, world: &mut World) {

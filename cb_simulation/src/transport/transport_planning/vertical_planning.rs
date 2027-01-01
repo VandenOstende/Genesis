@@ -232,7 +232,8 @@ pub fn calculate_grade_separated_plan(history:&PlanHistory<CBGestureIntent>)->Re
     for section in sections.iter().filter(|s|!s.is_ramp()) {groups.entry(section.start).or_insert_with(Vec::new).push(section.flat());}
     let mut levels=Vec::new();let mut global_ids=HashSet::new();
     for &level in RoadLevel::ALL.iter() {
-        let mut prototypes=calculate_flat_prototypes(groups.remove(&level).unwrap_or_else(Vec::new))?;
+        let roundabouts=if level==RoadLevel::Ground {super::planned_roundabouts(history)} else {Vec::new()};
+        let mut prototypes=calculate_flat_prototypes(groups.remove(&level).unwrap_or_else(Vec::new),&roundabouts)?;
         if level!=RoadLevel::Ground {
             // Do not feed overhead/underground footprints to ground zoning/vegetation.
             prototypes.retain(|p|!matches!(p.kind,CBPrototypeKind::Road(RoadPrototype::PavedArea(_))));

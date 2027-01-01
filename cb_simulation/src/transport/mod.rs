@@ -8,7 +8,6 @@ pub mod active_path;
 pub mod active_routing;
 pub mod active_mobility;
 pub mod trip_owner;
-#[cfg(test)] mod roundabout_port_envelope_native_adapter_draft;
 pub mod pathfinding;
 
 use kay::{ActorSystem, World};

@@ -13,10 +13,8 @@ use planning::{CBPrototypeKind, CBGestureIntent};
 
 mod intersection_connections;
 mod junction_markings;
-// Roundabout planning foundation is native-test-only until the hard admission
-// actor, runtime link binding and a successor save schema are implemented.
-#[cfg(test)] pub(crate) mod roundabout_native_geometry;
-#[cfg(test)] pub(crate) mod roundabout_native_binding_draft;
+pub mod roundabout;
+use self::roundabout::RoundaboutIntent;
 pub mod smooth_path;
 pub mod vertical_planning;
 use self::vertical_planning::{RoadSectionKey, RoadVerticalProfile};
@@ -190,10 +188,14 @@ pub struct IntersectionPrototype {
 
 impl IntersectionPrototype {
     pub fn blocking_area(&self)->&Area { &self.area }
+    pub fn is_roundabout(&self) -> bool {
+        self.connecting_lanes.get(roundabout::key()).is_some()
+    }
     // Caps and simple two-approach continuations can have internal conflict
     // timings, but should not gain roadside traffic lights. Count distinct
     // physical approach directions from actual connectors.
     pub fn is_signalized_junction(&self) -> bool {
+        if self.is_roundabout() { return false; }
         let incoming = self.incoming.values().filter_map(|group| group.first()).map(|c| c.direction);
         let outgoing = self.outgoing.values().filter_map(|group| group.first()).map(|c| -c.direction);
         let mut approaches: Vec<V2> = Vec::new();
@@ -271,6 +273,12 @@ impl IntersectionPrototype {
         // TODO: make this better!!
         self.surface == other.surface && self.is_signalized_junction() == other.is_signalized_junction()
             && (&self.area).rough_eq_by(&other.area, 0.1)
+            && match (self.connecting_lanes.get(roundabout::key()), other.connecting_lanes.get(roundabout::key())) {
+                // The circle stays the same when a road is added or removed; the lanes do not.
+                (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b.iter()).all(|(a, b)| a.morphable_from(b)),
+                (None, None) => true,
+                _ => false,
+            }
     }
 }
 
@@ -312,6 +320,16 @@ pub fn gesture_intent_smooth_paths(
         .collect::<Vec<_>>()
 }
 
+/// A roundabout gesture, its version and its bounded shape.
+pub type PlannedRoundabout = (GestureID, StepID, RoundaboutIntent);
+
+pub fn planned_roundabouts(history: &PlanHistory<CBGestureIntent>) -> Vec<PlannedRoundabout> {
+    history.gestures.pairs().filter_map(|(id, VersionedGesture(gesture, step))| match gesture.intent {
+        CBGestureIntent::Roundabout(intent) => Some((*id, *step, intent.bounded())),
+        _ => None,
+    }).collect()
+}
+
 // Separate planar sections receive the exact same native road geometry algorithm.
 // Section key zero hashes exactly like the old GestureID; ordinary IDs stay stable.
 type FlatRoadSection = (RoadSectionKey, StepID, RoadLaneConfig, LinePath, bool, bool);
@@ -331,30 +349,13 @@ pub fn calculate_prototypes(
     let sections = gesture_intent_smooth_paths(history).into_iter()
         .map(|(id, step, config, path)| (RoadSectionKey::ordinary(id), step, config, path, true, true))
         .collect();
-    calculate_flat_prototypes(sections)
-}
-
-/// Non-persistent information from the *actual* native subsection generator.
-/// Not part of actor state, save schema, or prototype identity.
-#[derive(Copy, Clone, Debug)]
-struct FlatLaneProvenance {
-    section: usize,
-    forward: bool,
-    at_raw_start: bool,
-    at_raw_end: bool,
-    id: PrototypeID,
-}
-
-fn calculate_flat_prototypes(
-    gesture_intent_smooth_paths: Vec<FlatRoadSection>,
-) -> Result<Vec<Prototype<CBPrototypeKind>>, AreaError> {
-    calculate_flat_prototypes_with_provenance(gesture_intent_smooth_paths, None)
+    calculate_flat_prototypes(sections, &planned_roundabouts(history))
 }
 
 #[allow(clippy::cognitive_complexity)]
-fn calculate_flat_prototypes_with_provenance(
+fn calculate_flat_prototypes(
     gesture_intent_smooth_paths: Vec<FlatRoadSection>,
-    mut provenance: Option<&mut Vec<FlatLaneProvenance>>,
+    roundabouts: &[PlannedRoundabout],
 ) -> Result<Vec<Prototype<CBPrototypeKind>>, AreaError> {
 
     let gesture_areas_for_intersection = gesture_intent_smooth_paths
@@ -390,12 +391,20 @@ fn calculate_flat_prototypes_with_provenance(
         StartCap,
         Road,
         EndCap,
+        Roundabout,
     }
 
     for (gesture_area, gesture_id, step_id) in &gesture_areas_for_intersection {
         road_intersection_embedding.insert(
             gesture_area.clone(),
             (*gesture_id, *step_id, RoadPart::Road),
+        );
+    }
+
+    for &(gesture_id, step_id, intent) in roundabouts {
+        road_intersection_embedding.insert(
+            intent.area(),
+            (RoadSectionKey::ordinary(gesture_id), step_id, RoadPart::Roundabout),
         );
     }
 
@@ -448,7 +457,9 @@ fn calculate_flat_prototypes_with_provenance(
     }
 
     let mut intersection_prototypes: Vec<_> = road_intersection_embedding
-        .view(AreaFilter::Function(Box::new(|labels| labels.len() >= 2)))
+        .view(AreaFilter::Function(Box::new(|labels| {
+            labels.len() >= 2 || labels.iter().any(|(_, _, part)| *part == RoadPart::Roundabout)
+        })))
         .get_areas_with_pieces()?
         .into_iter()
         .map(|(area, pieces)| {
@@ -462,6 +473,15 @@ fn calculate_flat_prototypes_with_provenance(
                 pieces[0].0.start().x.to_bits(),
                 pieces[0].0.start().y.to_bits(),
             ]);
+            if roundabouts.iter().any(|(_, _, intent)| area.contains(intent.center)) {
+                // The circle itself does not show which roads meet it.
+                for (id, step, config, path, _, _) in &gesture_intent_smooth_paths {
+                    if area.contains(path.start()) || area.contains(path.end())
+                        || !(path, area.primitives[0].boundary.path()).intersect().is_empty() {
+                        influenced_id = influenced_id.add_influences((*id, *step, config.surface));
+                    }
+                }
+            }
             // Uniform junction surface: choose the highest-grade participating road.
             // Its caps adopt the single road's surface; mixed junctions are deterministic.
             let surface = pieces.iter().flat_map(|(_, label)| {
@@ -620,18 +640,7 @@ fn calculate_flat_prototypes_with_provenance(
                             lane_influence_id.add_influences((exit_influence, entry_influence));
                         raw_lane_path
                             .subsection(exit_distance, entry_distance)
-                            .map(|subsection| {
-                                if let Some(ref mut records) = provenance {
-                                    records.push(FlatLaneProvenance {
-                                        section: (gesture_side_id.0.abs() - 1) as usize,
-                                        forward: gesture_side_id.0 > 0,
-                                        at_raw_start: exit_distance.abs() <= 0.001,
-                                        at_raw_end: (entry_distance - raw_lane_path.length()).abs() <= 0.001,
-                                        id: subsection_id,
-                                    });
-                                }
-                                (subsection, subsection_id, surface)
-                            })
+                            .map(|subsection| (subsection, subsection_id, surface))
                     })
                     .collect::<Vec<_>>()
             })
@@ -721,7 +730,17 @@ fn calculate_flat_prototypes_with_provenance(
         if let CBPrototypeKind::Road(RoadPrototype::Intersection(ref mut intersection)) =
             prototype.kind
         {
-            intersection_connections::create_connecting_lanes(intersection);
+            let rings = roundabouts.iter().filter(|(_, _, intent)| intersection.area.contains(intent.center))
+                .collect::<Vec<_>>();
+            let ring = if rings.len() == 1 {
+                roundabout::connecting_lanes(rings[0].2, intersection).ok()
+            } else { None };
+            if let Some(lanes) = ring {
+                intersection.connecting_lanes = std::iter::once((roundabout::key(), lanes.into())).collect();
+            } else {
+                // Also keeps traffic moving when roads no longer allow a ring.
+                intersection_connections::create_connecting_lanes(intersection);
+            }
         } else {
             unreachable!()
         }
@@ -756,6 +775,11 @@ fn calculate_flat_prototypes_with_provenance(
                     id: PrototypeID::from_influences((gesture_id, step_id)),
                 }),
         )
+        .chain(roundabouts.iter().map(|&(gesture_id, step_id, intent)| Prototype {
+            representative_position: intent.center,
+            kind: CBPrototypeKind::Road(RoadPrototype::PavedArea(intent.area())),
+            id: PrototypeID::from_influences((gesture_id, step_id, "roundabout")),
+        }))
         .collect())
 }
 
@@ -902,3 +926,6 @@ mod surface_tests {
         assert!(lanes.iter().all(|lane| lane.2 == RoadSurface::Asphalt));
     }
 }
+
+#[cfg(test)]
+mod roundabout_tests;

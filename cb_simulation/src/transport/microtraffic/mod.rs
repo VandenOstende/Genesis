@@ -70,6 +70,9 @@ impl Obstacle {
             max_velocity: INFINITY,
         }
     }
+    fn standing_at(position: f32) -> Obstacle {
+        Obstacle { position: OrderedFloat(position), velocity: 0.0, max_velocity: 0.0 }
+    }
     fn offset_by(&self, delta: f32) -> Obstacle {
         Obstacle {
             position: OrderedFloat(*self.position + delta),
@@ -156,6 +159,40 @@ use cb_time::actors::{Temporal, TemporalID};
 
 const TRAFFIC_LOGIC_THROTTLING: usize = 10;
 const PATHFINDING_THROTTLING: usize = 10;
+const ROUNDABOUT_SPEED: f32 = 6.0;
+/// Entering needs this much room behind a slow car on the ring, so that a
+/// busy ring always keeps some slack and cannot lock up.
+const ROUNDABOUT_ROOM: f32 = 10.0;
+const ROUNDABOUT_SLOW: f32 = 2.0;
+
+impl Lane {
+    /// Ordinary connecting lanes always have a signal plan; ring, entry and
+    /// exit lanes of a roundabout never do.
+    pub fn on_roundabout(&self) -> bool {
+        self.connectivity.on_intersection && self.microtraffic.timings.is_empty()
+    }
+
+    /// Entry lanes only: where to wait for a gap.
+    fn give_way_line(&self) -> Option<f32> {
+        self.connectivity.interactions.iter().filter_map(|interaction| match *interaction {
+            Interaction::Conflicting { start, can_weave: true, .. } => Some(start),
+            _ => None,
+        }).next()
+    }
+
+    fn hold_entry_while_ring_is_full(&mut self) {
+        let own_id: LaneLikeID = self.id_as();
+        self.microtraffic.obstacles.retain(|&(_, from)| from != own_id);
+        if let Some(line) = self.give_way_line() {
+            let merge = self.construction.length;
+            let full = self.microtraffic.obstacles.iter().any(|&(obstacle, _)| {
+                *obstacle.position >= merge && *obstacle.position < merge + ROUNDABOUT_ROOM
+                    && obstacle.velocity < ROUNDABOUT_SLOW
+            });
+            if full { self.microtraffic.obstacles.push((Obstacle::standing_at(line), own_id)); }
+        }
+    }
+}
 
 impl LaneLike for Lane {
     fn add_car(
@@ -264,6 +301,7 @@ impl Temporal for Lane {
 
         // self.construction.progress += dt * 400.0;
 
+        let on_roundabout = self.on_roundabout();
         let do_traffic = current_instant.ticks() % TRAFFIC_LOGIC_THROTTLING
             == self.id.as_raw().instance_id as usize % TRAFFIC_LOGIC_THROTTLING;
 
@@ -300,9 +338,17 @@ impl Temporal for Lane {
             == self.id.as_raw().instance_id as usize % PATHFINDING_THROTTLING
         {
             self.pathfinding_tick(world);
+            if on_roundabout && self.pathfinding.location.is_none() {
+                for interaction in &self.connectivity.interactions {
+                    if let Interaction::Next { next, .. } = *interaction {
+                        next.seed_landmark_after_roundabout(world);
+                    }
+                }
+            }
         }
 
         if do_traffic {
+            if on_roundabout { self.hold_entry_while_ring_is_full(); }
             // TODO: optimize using BinaryHeap?
             self.microtraffic
                 .obstacles
@@ -322,6 +368,10 @@ impl Temporal for Lane {
                     .get(c + 1)
                     .map_or(Obstacle::far_ahead(), |car| car.as_obstacle);
                 let car = &mut self.microtraffic.cars[c];
+                let normal_max_velocity = car.max_velocity;
+                if on_roundabout {
+                    car.max_velocity = car.max_velocity.min(ROUNDABOUT_SPEED);
+                }
                 let next_car_acceleration = intelligent_acceleration(car, &next_obstacle, 2.0);
 
                 maybe_next_obstacle = maybe_next_obstacle.and_then(|obstacle| {
@@ -341,6 +391,7 @@ impl Temporal for Lane {
                 };
 
                 car.acceleration = next_car_acceleration.min(next_obstacle_acceleration);
+                car.max_velocity = normal_max_velocity;
 
                 if let Some(next_hop_interaction) = car.next_hop_interaction {
                     if let Interaction::Next { green, .. } =
@@ -461,6 +512,7 @@ impl Temporal for Lane {
                     interaction,
                     cars,
                     self.microtraffic.obstacles.iter(),
+                    on_roundabout,
                 );
 
                 if let Some(obstacles) = maybe_obstacles {
@@ -754,16 +806,36 @@ fn obstacles_for_interaction(
     interaction: &Interaction,
     mut cars: ::std::slice::Iter<LaneCar>,
     self_obstacles_iter: ::std::slice::Iter<(Obstacle, LaneLikeID)>,
+    on_roundabout: bool,
 ) -> Option<CVec<Obstacle>> {
     match *interaction {
         Interaction::Conflicting {
             start,
             conflicting_start,
             end,
+            conflicting_end,
             can_weave,
             ..
         } => {
-            if can_weave {
+            if can_weave && on_roundabout {
+                // Only cars past their give-way line have a place in the ring.
+                Some(
+                    cars.filter(|car| *car.position >= start)
+                        .map(|car| car.as_obstacle.offset_by(-start + conflicting_start))
+                        .collect(),
+                )
+            } else if on_roundabout {
+                // Hold cars at the give-way line, and let a car that already
+                // passed it follow whoever is closer to the merge.
+                let near = |car: &&LaneCar| *car.position + 2.0 * car.velocity > start;
+                let held = cars.clone().any(|car| near(&car));
+                Some(
+                    cars.map(|car| car.as_obstacle.offset_by(-end + conflicting_end))
+                        .filter(|car| *car.position > conflicting_start)
+                        .chain(if held { Some(Obstacle::standing_at(conflicting_start)) } else { None })
+                        .collect(),
+                )
+            } else if can_weave {
                 Some(
                     cars.skip_while(|car: &&LaneCar| *car.position + 2.0 * car.velocity < start)
                         .take_while(|car: &&LaneCar| *car.position < end)
@@ -792,6 +864,18 @@ fn obstacles_for_interaction(
             cars.skip_while(|car: &&LaneCar| *car.position + 2.0 * car.velocity < start)
                 .take_while(|car: &&LaneCar| *car.position < end)
                 .map(|car| car.as_obstacle)
+                .collect(),
+        ),
+        Interaction::Previous {
+            previous_length, ..
+        } if on_roundabout => Some(
+            // A give-way line can lie behind a car that already passed it.
+            cars.map(|car| &car.as_obstacle)
+                .chain(self_obstacles_iter.map(|&(ref obstacle, _id)| obstacle))
+                .filter(|car| *car.position >= -2.0)
+                .min_by_key(|car| car.position)
+                .map(|first_car| first_car.offset_by(previous_length))
+                .into_iter()
                 .collect(),
         ),
         Interaction::Previous {
