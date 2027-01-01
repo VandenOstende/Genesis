@@ -62,3 +62,6 @@ pub fn spawn_for_server(world: &mut kay::World) -> cb_time::actors::TimeID {
 
 #[cfg(all(test, feature = "server"))]
 mod broadcast_persistence_regression;
+
+#[cfg(test)]
+mod city_tests;

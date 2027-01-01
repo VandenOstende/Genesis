@@ -76,7 +76,7 @@ impl Time {
         let wake_up_at = self.current_instant + remaining_ticks;
         let maybe_idx = self
             .sleepers
-            .binary_search_by_key(&wake_up_at.iticks(), |&(t, _)| -(t.iticks()));
+            .binary_search_by_key(&-wake_up_at.iticks(), |&(t, _)| -(t.iticks()));
         let insert_idx = match maybe_idx {
             Ok(idx) | Err(idx) => idx,
         };

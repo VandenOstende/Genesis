@@ -52,111 +52,111 @@ impl HouseholdID {
     pub fn decay(self, dt: Duration, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_decay(dt));
     }
-
+    
     pub fn receive_deal(self, deal: Deal, member: MemberIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_receive_deal(deal, member));
     }
-
+    
     pub fn provide_deal(self, deal: Deal, member: MemberIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_provide_deal(deal, member));
     }
-
+    
     pub fn task_succeeded(self, member: MemberIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_task_succeeded(member));
     }
-
+    
     pub fn task_failed(self, member: MemberIdx, location: RoughLocationID, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_task_failed(member, location));
     }
-
+    
     pub fn reset_member_task(self, member: MemberIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_reset_member_task(member));
     }
-
+    
     pub fn stop_using(self, offer: OfferID, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_stop_using(offer));
     }
-
+    
     pub fn destroy(self, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_destroy());
     }
-
+    
     pub fn on_destroy(self, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_on_destroy());
     }
-
+    
     pub fn update_core(self, current_instant: Instant, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_update_core(current_instant));
     }
-
+    
     pub fn find_new_task_for(self, member: MemberIdx, instant: Instant, location: RoughLocationID, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_find_new_task_for(member, instant, location));
     }
-
+    
     pub fn update_results(self, resource: Resource, update: ResultAspect, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_update_results(resource, update));
     }
-
+    
     pub fn choose_deal(self, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_choose_deal());
     }
-
+    
     pub fn start_trip(self, member: MemberIdx, instant: Instant, active_route: COption < :: transport :: active_routing :: ActiveRoute >, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_start_trip(member, instant, active_route));
     }
-
+    
     pub fn on_trip_created(self, trip: TripID, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_on_trip_created(trip));
     }
-
+    
     pub fn on_trip_result(self, trip: TripID, result: TripResult, rough_source: RoughLocationID, rough_destination: RoughLocationID, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_on_trip_result(trip, result, rough_source, rough_destination));
     }
-
+    
     pub fn start_task(self, member: MemberIdx, start: Instant, location: RoughLocationID, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_start_task(member, start, location));
     }
-
+    
     pub fn stop_task(self, member: MemberIdx, location: Option < RoughLocationID >, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_stop_task(member, location));
     }
-
+    
     pub fn on_tick(self, current_instant: Instant, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_on_tick(current_instant));
     }
-
+    
     pub fn evaluate(self, offer_idx: OfferIdx, instant: Instant, location: RoughLocationID, allow_active: bool, requester: EvaluationRequesterID, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_evaluate(offer_idx, instant, location, allow_active, requester));
     }
-
+    
     pub fn request_receive_deal(self, offer_idx: OfferIdx, requester: HouseholdID, requester_member: MemberIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_request_receive_deal(offer_idx, requester, requester_member));
     }
-
+    
     pub fn request_receive_undo_deal(self, offer_idx: OfferIdx, requester: HouseholdID, requester_member: MemberIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_request_receive_undo_deal(offer_idx, requester, requester_member));
     }
-
+    
     pub fn started_using(self, offer_idx: OfferIdx, user: HouseholdID, using_member: Option < MemberIdx >, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_started_using(offer_idx, user, using_member));
     }
-
+    
     pub fn stopped_using(self, offer_idx: OfferIdx, user: HouseholdID, using_member: Option < MemberIdx >, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_stopped_using(offer_idx, user, using_member));
     }
-
+    
     pub fn started_actively_using(self, offer_idx: OfferIdx, user: HouseholdID, using_member: MemberIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_started_actively_using(offer_idx, user, using_member));
     }
-
+    
     pub fn stopped_actively_using(self, offer_idx: OfferIdx, user: HouseholdID, using_member: MemberIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_stopped_actively_using(offer_idx, user, using_member));
     }
-
+    
     pub fn withdrawal_confirmed(self, offer_idx: OfferIdx, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_withdrawal_confirmed(offer_idx));
     }
-
+    
     pub fn get_ui_info(self, requester: ui :: HouseholdUIID, world: &mut World) {
         world.send(self.as_raw(), MSG_Household_get_ui_info(requester));
     }
@@ -200,163 +200,163 @@ impl HouseholdID {
                 instance.decay(dt, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_receive_deal(ref deal, member), instance, world| {
                 instance.receive_deal(deal, member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_provide_deal(ref deal, member), instance, world| {
                 instance.provide_deal(deal, member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_task_succeeded(member), instance, world| {
                 instance.task_succeeded(member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_task_failed(member, location), instance, world| {
                 instance.task_failed(member, location, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_reset_member_task(member), instance, world| {
                 instance.reset_member_task(member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_stop_using(offer), instance, world| {
                 instance.stop_using(offer, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_destroy(), instance, world| {
                 instance.destroy(world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_on_destroy(), instance, world| {
                 instance.on_destroy(world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_update_core(current_instant), instance, world| {
                 instance.update_core(current_instant, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_find_new_task_for(member, instant, location), instance, world| {
                 instance.find_new_task_for(member, instant, location, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_update_results(resource, ref update), instance, world| {
                 instance.update_results(resource, update, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_choose_deal(), instance, world| {
                 instance.choose_deal(world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_start_trip(member, instant, ref active_route), instance, world| {
                 instance.start_trip(member, instant, active_route, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_on_trip_created(trip), instance, world| {
                 instance.on_trip_created(trip, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_on_trip_result(trip, result, rough_source, rough_destination), instance, world| {
                 instance.on_trip_result(trip, result, rough_source, rough_destination, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_start_task(member, start, location), instance, world| {
                 instance.start_task(member, start, location, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_stop_task(member, location), instance, world| {
                 instance.stop_task(member, location, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_on_tick(current_instant), instance, world| {
                 instance.on_tick(current_instant, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_evaluate(offer_idx, instant, location, allow_active, requester), instance, world| {
                 instance.evaluate(offer_idx, instant, location, allow_active, requester, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_request_receive_deal(offer_idx, requester, requester_member), instance, world| {
                 instance.request_receive_deal(offer_idx, requester, requester_member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_request_receive_undo_deal(offer_idx, requester, requester_member), instance, world| {
                 instance.request_receive_undo_deal(offer_idx, requester, requester_member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_started_using(offer_idx, user, using_member), instance, world| {
                 instance.started_using(offer_idx, user, using_member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_stopped_using(offer_idx, user, using_member), instance, world| {
                 instance.stopped_using(offer_idx, user, using_member, world)
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_started_actively_using(offer_idx, user, using_member), instance, world| {
                 instance.started_actively_using(offer_idx, user, using_member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_stopped_actively_using(offer_idx, user, using_member), instance, world| {
                 instance.stopped_actively_using(offer_idx, user, using_member, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_withdrawal_confirmed(offer_idx), instance, world| {
                 instance.withdrawal_confirmed(offer_idx, world)
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_Household_get_ui_info(requester), instance, world| {
                 instance.get_ui_info(requester, world); Fate::Live
@@ -428,5 +428,5 @@ struct MSG_Household_get_ui_info(pub ui :: HouseholdUIID);
 #[allow(unused_mut)]
 pub fn auto_setup(system: &mut ActorSystem) {
     HouseholdID::register_trait(system);
-
+    
 }

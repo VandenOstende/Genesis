@@ -38,6 +38,9 @@ pub use self::offers::{Offer, OfferIdx, OfferID};
 
 const N_TOP_PROBLEMS: usize = 5;
 const DECISION_PAUSE: Ticks = Ticks(200);
+/// Offers normally answer within a few ticks. An answer gets lost when the
+/// supplier or a road disappears in the meantime.
+const DECISION_TIMEOUT: usize = 1800;
 const UPDATE_EVERY_N_SECS: u32 = 4;
 
 // TODO: make kay_codegen figure this out on it's own
@@ -264,7 +267,7 @@ pub trait Household:
                 }
             })
             .collect::<Vec<_>>();
-        resource_graveness.sort_by_key(|&(_r, i)| OrderedFloat(i));
+        resource_graveness.sort_by_key(|&(_r, i)| OrderedFloat(-i));
 
         resource_graveness.truncate(N_TOP_PROBLEMS);
         resource_graveness
@@ -363,9 +366,11 @@ pub trait Household:
                 core.decision_state
             {
                 {
-                    let entry = entries
-                        .get_mut(resource)
-                        .expect("Should have an entry for queried resource");
+                    let entry = match entries.get_mut(resource) {
+                        Some(entry) => entry,
+                        // Late answer to a decision that was given up.
+                        None => return,
+                    };
 
                     match *update {
                         ResultAspect::AddDeals(ref evaluated_deals) => {
@@ -648,6 +653,8 @@ pub trait Household:
 
             match result.fate {
                 TripFate::Success(_) => {}
+                // One's own offer stays known, it cannot be found on the market.
+                _ if matching_offer.household == id_as_household => {}
                 _ => {
                     used_offers.remove(matching_resource);
                     matching_offer.household.stopped_using(
@@ -769,6 +776,16 @@ pub trait Household:
     }
 
     fn on_tick(&mut self, current_instant: Instant, world: &mut World) {
+        let timed_out = match self.core().decision_state {
+            DecisionState::Choosing(_, started, ..) => {
+                current_instant.ticks() > started.ticks() + DECISION_TIMEOUT
+            }
+            _ => false,
+        };
+        if timed_out {
+            self.core_mut().decision_state = DecisionState::None;
+            TimeID::local_first(world).wake_up_in(Ticks(0), self.id_as(), world);
+        }
         if (current_instant.ticks() + self.id().as_raw().instance_id as usize)
             % (UPDATE_EVERY_N_SECS * TICKS_PER_SIM_SECOND) as usize
             == 0
@@ -916,7 +933,7 @@ pub trait Household:
                 o_user != user || o_using_member != using_member
             });
 
-            if offer.is_internal
+            if !offer.is_internal
                 && users_before >= offer.max_users as usize
                 && offer.users.len() < offer.max_users as usize
             {
@@ -1058,7 +1075,8 @@ impl HouseholdCore {
             eprintln!("DEMAND|household|{:?}|{}|{:?}", owner.as_raw(), n_members, initial_location.as_raw());
         }
 
-        for (idx, offer) in provided_offers.iter().enumerate() {
+        // Internal offers, such as one's own bed, are not for other households.
+        for (idx, offer) in provided_offers.iter().enumerate().filter(|(_, offer)| !offer.is_internal) {
             MarketID::local_first(world).register(
                 offer.deal.main_given(),
                 OfferID {

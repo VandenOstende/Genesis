@@ -70,12 +70,16 @@ pub struct Building {
     pub location: Option<PreciseLocation>,
     style: BuildingStyle,
     being_destroyed_for: COption<CBConstructionID>,
-    started_reconnect: bool,
 }
 
 //use stagemaster::geometry::add_debug_line;
 
 impl Building {
+    #[cfg(test)]
+    pub fn test_style(&self) -> BuildingStyle {
+        self.style
+    }
+
     pub fn spawn(id: BuildingID, style: BuildingStyle, lot: &Lot, world: &mut World) -> Building {
         debug(LOG_T, format!("Spawned building {:?}", style), id, world);
 
@@ -94,7 +98,6 @@ impl Building {
             location: None,
             style,
             being_destroyed_for: COption(None),
-            started_reconnect: false,
         }
     }
 
@@ -241,13 +244,9 @@ impl Attachee for Building {
 
 impl Sleeper for Building {
     fn wake(&mut self, _instant: Instant, world: &mut World) {
-        if self.started_reconnect {
-            if self.location.is_none() {
-                // TODO: do we still need to destroy here?
-            } else {
-                self.started_reconnect = false;
-            }
-        } else {
+        // Keep trying: the road may not be built or known to the route
+        // planner yet.
+        if self.location.is_none() {
             debug(
                 LOG_T,
                 format!("Trying to connect building {:?}", self.id),
@@ -264,7 +263,6 @@ impl Sleeper for Building {
                 self.id_as(),
                 world,
             );
-            self.started_reconnect = true;
         }
     }
 }

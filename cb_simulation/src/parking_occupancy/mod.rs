@@ -54,7 +54,7 @@ impl ParkingPlan {
 #[derive(Copy,Clone,PartialEq,Debug)]
 pub enum ParkingChoice { Plan(ParkingPlan), Legacy, Denied }
 #[derive(Copy,Clone,Debug)]
-struct Departure { ticket:DepartureTicket, injected:bool }
+struct Departure { ticket:DepartureTicket, injected:bool, fetched:bool }
 
 #[derive(Copy, Clone, PartialEq, Debug)]
 pub enum BayState { Free, Reserved(ParkingTicket), Occupied { vehicle: VehicleID, destination: RoughLocationID } }
@@ -71,6 +71,8 @@ struct Reservation {
     ticket: ParkingTicket,
     previous: Option<BayID>,
     injected: bool,
+    /// The car starts at the member instead of at its previous bay.
+    fetched: bool,
 }
 
 #[derive(Compact, Clone, Debug)]
@@ -218,11 +220,33 @@ impl ParkingBook {
     fn cancel_invalidated(&mut self){
         let obsolete=self.reservations.iter().filter(|r| {
             self.site_index(r.ticket.bay.site).and_then(|i|self.facilities[i].access)!=Some(r.ticket.access)
-                || (!r.injected && r.previous.map(|b|self.site_index(b.site).and_then(|i|self.facilities[i].access)!=Some(r.ticket.source)).unwrap_or(false))
+                || (!r.injected && !r.fetched && r.previous.map(|b|self.site_index(b.site).and_then(|i|self.facilities[i].access)!=Some(r.ticket.source)).unwrap_or(false))
         }).map(|r|r.ticket).collect::<Vec<_>>();
         for ticket in obsolete{if self.fail(ticket){self.invalidated.push(ParkingPlan::Park(ticket));}}
-        let departed=self.departures.iter().filter(|d|!d.injected&&d.ticket.previous.map(|b|self.site_index(b.site).and_then(|i|self.facilities[i].access)!=Some(d.ticket.source)).unwrap_or(false)).map(|d|d.ticket).collect::<Vec<_>>();
+        let departed=self.departures.iter().filter(|d|!d.injected&&!d.fetched&&d.ticket.previous.map(|b|self.site_index(b.site).and_then(|i|self.facilities[i].access)!=Some(d.ticket.source)).unwrap_or(false)).map(|d|d.ticket).collect::<Vec<_>>();
         for ticket in departed{if self.fail_door(ticket){self.invalidated.push(ParkingPlan::Door(ticket));}}
+    }
+
+    /// Where a member's car starts its next trip: (source, bay it leaves,
+    /// fetched). A car that is not at the member (left behind by a walk, or
+    /// taken off the road after a failed trip) is fetched, otherwise that
+    /// member could never drive again. Its old bay is still only released
+    /// once the car is really on the road.
+    fn car_start(&self,owner:TripOwner,logical_source:RoughLocationID,source:PreciseLocation)->Option<(PreciseLocation,Option<BayID>,bool)>{
+        match self.vehicle_index(owner).map(|v|self.vehicles[v].location){
+            None|Some(VehicleLocation::AtLogical(_))|Some(VehicleLocation::Unavailable)=>Some((source,None,false)),
+            Some(VehicleLocation::Moving(_))=>None,
+            Some(VehicleLocation::Parked(bay))=>match self.slot(bay)?.state{
+                BayState::Occupied{vehicle,destination} if vehicle==VehicleID(owner)=>{
+                    let access=self.facilities[self.site_index(bay.site)?].access;
+                    match access{
+                        Some(access) if destination==logical_source=>Some((access,Some(bay),false)),
+                        _=>Some((source,Some(bay),true)),
+                    }
+                },
+                _=>None,
+            },
+        }
     }
 
     /// Reservation consumes actual physical bay capacity. It does NOT make
@@ -231,22 +255,7 @@ impl ParkingBook {
         source:PreciseLocation,logical_destination:RoughLocationID,destination:P2)->Option<ParkingTicket>{
         if self.reservations.iter().any(|r|r.ticket.owner==owner||r.ticket.trip==trip)||self.departures.iter().any(|r|r.ticket.owner==owner||r.ticket.trip==trip){return None;}
         if !destination.x.is_finite()||!destination.y.is_finite()||!source.offset.is_finite(){return None;}
-        let mut actual_source=source;
-        let mut previous=None;
-        if let Some(v)=self.vehicle_index(owner){
-            match self.vehicles[v].location{
-                VehicleLocation::AtLogical(current) if current==logical_source=>{},
-                VehicleLocation::Parked(bay)=>{
-                    match self.slot(bay)?.state{
-                        BayState::Occupied{vehicle,destination} if vehicle==VehicleID(owner)&&destination==logical_source=>{},
-                        _=>return None,
-                    }
-                    actual_source=self.facilities[self.site_index(bay.site)?].access?;
-                    previous=Some(bay);
-                },
-                _=>return None, // no teleporting a moving, unavailable or distant car
-            }
-        }
+        let (actual_source,previous,fetched)=self.car_start(owner,logical_source,source)?;
         let candidate=self.facilities.iter().filter_map(|f|{
             if self.edit_locks.iter().any(|edit|edit.key==f.key){return None;}
             let access=f.access?;
@@ -264,7 +273,7 @@ impl ParkingBook {
         let ticket=ParkingTicket{token,bay,owner,vehicle:VehicleID(owner),trip,source:actual_source,access,logical_destination};
         self.slot_mut(bay)?.state=BayState::Reserved(ticket);
         if self.vehicle_index(owner).is_none(){self.vehicles.push(VehicleRecord{vehicle:VehicleID(owner),location:VehicleLocation::AtLogical(logical_source)});}
-        self.reservations.push(Reservation{ticket,previous,injected:false});
+        self.reservations.push(Reservation{ticket,previous,injected:false,fetched});
         Some(ticket)
     }
     /// Call exclusively after an actual native initial LaneCar insertion.
@@ -313,20 +322,12 @@ impl ParkingBook {
     pub fn begin_door(&mut self,owner:TripOwner,trip:TripID,logical_source:RoughLocationID,source:PreciseLocation,
         logical_destination:RoughLocationID,destination:PreciseLocation)->Option<DepartureTicket>{
         if self.reservations.iter().any(|r|r.ticket.owner==owner||r.ticket.trip==trip)||self.departures.iter().any(|r|r.ticket.owner==owner||r.ticket.trip==trip){return None;}
-        let v=self.vehicle_index(owner)?;let mut source=source;let mut previous=None;
-        match self.vehicles[v].location{
-            VehicleLocation::AtLogical(current) if current==logical_source=>{},
-            VehicleLocation::Parked(bay)=>{
-                match self.slot(bay)?.state{BayState::Occupied{vehicle,destination} if vehicle==VehicleID(owner)&&destination==logical_source=>{},_=>return None}
-                source=self.facilities[self.site_index(bay.site)?].access?;
-                previous=Some(bay);
-            },
-            _=>return None,
-        }
+        self.vehicle_index(owner)?;
+        let (source,previous,fetched)=self.car_start(owner,logical_source,source)?;
         if !source.offset.is_finite()||!destination.offset.is_finite()||(source.link==destination.link&&source.offset+0.5>=destination.offset){return None;}
         let token=self.next_token;self.next_token=self.next_token.checked_add(1)?;
         let ticket=DepartureTicket{token,owner,vehicle:VehicleID(owner),trip,source,destination,logical_destination,previous};
-        self.departures.push(Departure{ticket,injected:false});Some(ticket)
+        self.departures.push(Departure{ticket,injected:false,fetched});Some(ticket)
     }
     fn injected_door(&mut self,t:DepartureTicket,source:PreciseLocation)->bool{
         let i=match self.departures.iter().position(|d|d.ticket==t){Some(i)=>i,None=>return false};
@@ -355,7 +356,9 @@ impl ParkingBook {
         logical_destination:RoughLocationID,destination:PreciseLocation,position:P2,try_parking:bool)->ParkingChoice{
         if try_parking{if let Some(t)=self.reserve(owner,trip,logical_source,source,logical_destination,position){return ParkingChoice::Plan(ParkingPlan::Park(t));}}
         if let Some(t)=self.begin_door(owner,trip,logical_source,source,logical_destination,destination){return ParkingChoice::Plan(ParkingPlan::Door(t));}
-        if self.vehicle_index(owner).is_none(){ParkingChoice::Legacy}else{ParkingChoice::Denied}
+        // Just behind on the same lane is a short walk; the car stays where it is.
+        let nearby=self.car_start(owner,logical_source,source).map_or(false,|(from,..)|from.link==destination.link&&from.offset+0.5>=destination.offset);
+        if nearby||self.vehicle_index(owner).is_none(){ParkingChoice::Legacy}else{ParkingChoice::Denied}
     }
     pub fn plan_injected(&mut self,p:ParkingPlan,actual:PreciseLocation)->bool{match p{ParkingPlan::Park(t)=>self.injected(t,actual),ParkingPlan::Door(t)=>self.injected_door(t,actual)}}
     pub fn plan_arrived(&mut self,p:ParkingPlan,actual:PreciseLocation)->bool{match p{ParkingPlan::Park(t)=>self.arrived(t,actual),ParkingPlan::Door(t)=>self.arrived_door(t,actual)}}
@@ -417,6 +420,7 @@ impl ParkingBook{
 #[derive(Compact, Clone)]
 pub struct ParkingDirectory { id: ParkingDirectoryID, book: ParkingBook }
 impl ParkingDirectory {
+    #[cfg(test)] pub fn test_book(&self)->ParkingBook{self.book.clone()}
     pub fn spawn(id:ParkingDirectoryID,_world:&mut World)->ParkingDirectory{Self{id,book:ParkingBook::new()}}
     fn trace(&self){
         if ::economy::demand_trace::enabled(){
