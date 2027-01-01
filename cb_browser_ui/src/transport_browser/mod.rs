@@ -45,6 +45,7 @@ fn vehicle_color(vehicle:VehicleID,palette:&[[f32;3]])->[f32;3]{
 
 pub struct BrowserTransportUINonPersistedState {
     car_instance_buffers: HashMap<RawID, Vec<(Option<VehicleKey>,::michelangelo::Instance)>>,
+    bus_instance_buffers: HashMap<RawID, Vec<(TripID,::michelangelo::Instance)>>,
     parking_snapshot:Option<ParkingSnapshot>,
     parking_request_pending:bool,
     parking_frames:u8,
@@ -76,6 +77,7 @@ impl BrowserTransportUI {
             id,
             state: External::new(BrowserTransportUINonPersistedState {
                 car_instance_buffers: HashMap::new(),
+                bus_instance_buffers: HashMap::new(),
                 parking_snapshot:None, parking_request_pending:false, parking_frames:0,
                 car_colors: vec![[0.0, 0.0, 0.0]],
                 signal_buffers: HashMap::new(),
@@ -129,6 +131,10 @@ impl FrameListener for BrowserTransportUI {
                 if key.map(|k|seen.insert(k)).unwrap_or(true){car_instances.push(instance.clone());}
             }
         }
+        let mut seen_buses: HashSet<TripID> = HashSet::new();
+        let bus_instances: Vec<Instance> = self.bus_instance_buffers.values().flatten()
+            .filter(|(trip, _)| seen_buses.insert(*trip)).map(|(_, instance)| instance.clone()).collect();
+        let bus_instances_js: ::stdweb::web::TypedArray<f32> = flatten_instances(&bus_instances).as_slice().into();
         let parked_instances:Vec<Instance>=self.parking_snapshot.iter().flat_map(|s|s.parked.iter()).filter_map(|parked|{
             // Network updates to lane and directory may arrive in different
             // frames. One real vehicle ID can never be drawn in both places.
@@ -158,6 +164,7 @@ impl FrameListener for BrowserTransportUI {
             window.cbReactApp.boundSetState(oldState => update(oldState, {
                 transport: {rendering: {
                     carInstances: {"$set": @{car_instances_js}},
+                    busInstances: {"$set": @{bus_instances_js}},
                     parkedCarInstances: {"$set": @{parked_instances_js}},
                     signalStates: {"$set": @{Serde(signals)}},
                     signalApproaches: {"$set": @{Serde(approaches)}}
@@ -215,6 +222,7 @@ impl TransportUI for BrowserTransportUI {
         _world: &mut World,
     ) {
         use ::transport::ui::{lane_mesh, marker_mesh, switch_marker_gap_mesh,elevate_mesh,lane_mesh_at_grade};
+        if !is_switch && !on_intersection && grade.has_ground_frontage() { transit::add_lane(id, lane_path.clone()); }
         if !is_switch && !on_intersection {
             self.incoming_lane_ends.insert_at_height(id,lane_path,surface,grade.end.height());
         } else {
@@ -309,6 +317,8 @@ impl TransportUI for BrowserTransportUI {
     ) {
         // Clear dynamic data even when there is no painted mesh to remove.
         self.car_instance_buffers.remove(&id);
+        self.bus_instance_buffers.remove(&id);
+        transit::remove_lane(id);
         self.signal_buffers.remove(&id);
         self.incoming_lane_ends.remove(id);
         if self.status_buffer.remove(&id).is_some() { self.status_dirty = true; }
@@ -385,8 +395,16 @@ impl TransportUI for BrowserTransportUI {
     fn on_car_info(&mut self, from_lane: RawID, infos: &CVec<CarRenderInfo>, signal: Option<SignalRenderInfo>, _: &mut World) {
         if let Some(info) = signal { self.signal_buffers.insert(from_lane, info); }
         else { self.signal_buffers.remove(&from_lane); }
+        // The line number takes the place of the colour; see busMesh.js.
+        let buses: Vec<_> = infos.iter().filter_map(|info| info.bus.map(|line| (info.trip, Instance {
+            instance_position: [info.position[0], info.position[1], info.elevation],
+            instance_direction: info.direction,
+            instance_color: [f32::from(line), 0.0, 0.0],
+        }))).collect();
+        if buses.is_empty() { self.bus_instance_buffers.remove(&from_lane); } else { self.bus_instance_buffers.insert(from_lane, buses); }
         let colored = infos
             .iter()
+            .filter(|info| info.bus.is_none())
             .map(|render_info| (render_info.vehicle.map(vehicle_key),Instance {
                 instance_position: [render_info.position[0], render_info.position[1], render_info.elevation],
                 instance_direction: render_info.direction,
@@ -439,6 +457,7 @@ impl TripListener for BrowserTransportUI {
 }
 
 mod active_mobility;
+mod transit;
 mod kay_auto;
 pub use self::kay_auto::*;
 
@@ -446,9 +465,11 @@ pub fn setup(system: &mut ActorSystem) {
     system.register::<BrowserTransportUI>();
     auto_setup(system);
     active_mobility::setup(system);
+    transit::setup(system);
 }
 
 pub fn spawn(world: &mut World) {
     BrowserTransportUIID::spawn(world);
     active_mobility::spawn(world);
+    transit::spawn(world);
 }

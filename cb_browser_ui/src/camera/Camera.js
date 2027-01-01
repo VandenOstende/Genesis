@@ -1,3 +1,4 @@
+import { nearPlane } from '../transport_browser/trafficScale';
 import { vec2, vec3, mat4, vec4 } from 'gl-matrix';
 import Mousetrap from 'mousetrap';
 import update from 'immutability-helper';
@@ -34,6 +35,26 @@ export const settingSpec = {
 }
 
 const MIN_DISTANCE = 10;
+// Far enough to see a large city with its surroundings, near enough to recognise it.
+const MAX_DISTANCE = 8000;
+const limitDistance = distance => Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, distance));
+
+// The middle of everything built, or the start of the map in an empty city.
+export function cityCenter(state) {
+    const points = Object.values(state.households.buildingPositions).map(p => [p[0], p[1]]);
+    if (!points.length) for (const entry of Object.values(state.planning.master.gestures || {})) {
+        const road = entry && entry[0] && entry[0].intent && entry[0].intent.Road;
+        if (road) points.push(...road.path.corners.map(c => c.position));
+    }
+    if (!points.length) return [0, 0, 0];
+    const middle = axis => points.map(p => p[axis]).sort((a, b) => a - b)[Math.floor(points.length / 2)];
+    return [middle(0), middle(1), 0];
+}
+export function centerOnCity(setState) {
+    setState(oldState => update(oldState, {
+        camera: { target: { $set: cityCenter(oldState) }, distance: { $set: initialState.distance } }
+    }));
+}
 
 // Lost key-up is normal on Alt+Tab, window deactivation and hidden tabs.
 // Reset only transient input; keep actual camera position and settings.
@@ -119,7 +140,7 @@ export function bindInputs(state, setState) {
 
             return update(oldState, {
                 camera: {
-                    distance: { $set: Math.max(MIN_DISTANCE, newDistance) },
+                    distance: { $set: limitDistance(newDistance) },
                     heading: { $set: oldState.camera.headingDistanceAtGestureStart.heading + e.rotation * 0.03 * oldState.settings.camera.rotateXSensitivity },
                     gestureClientPos: { $set: [e.clientX, e.clientY] }
                 }
@@ -167,7 +188,7 @@ export function onWheel(e, state, setState) {
 
         setState(oldState => update(oldState, {
             camera: {
-                distance: { $apply: oldDistance => Math.max(MIN_DISTANCE, oldDistance + delta) }
+                distance: { $apply: oldDistance => limitDistance(oldDistance + delta) }
             }
         }));
     } else if (state.settings.camera.scrollingPans) {
@@ -329,7 +350,7 @@ export function Camera(props) {
     const eye = vec3.add(vec3.create(), target, eye3DRelative);
 
     const view = mat4.lookAt(mat4.create(), eye, target, [0, 0, 1]);
-    const perspective = mat4.perspective(mat4.create(), props.state.settings.camera.verticalFov * Math.PI, width / height, 0.1, 50000);
+    const perspective = mat4.perspective(mat4.create(), props.state.settings.camera.verticalFov * Math.PI, width / height, nearPlane(distance), 50000);
 
     const inverseView = mat4.invert(mat4.create(), view);
     const inversePerspective = mat4.invert(mat4.create(), perspective);

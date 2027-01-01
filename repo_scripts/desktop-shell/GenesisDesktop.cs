@@ -54,7 +54,7 @@ internal sealed class GenesisOptions
         string selectedRuntime = option("--runtime", Env("GENESIS_RUNTIME", null));
         if (String.IsNullOrEmpty(selectedRuntime)) throw new ArgumentException("Start Genesis with its Latest launcher, or specify the verified --runtime.");
         o.Runtime = Path.GetFullPath(selectedRuntime);
-        o.Schema = option("--schema", Env("GENESIS_SAVE_SCHEMA", "genesis-save-schema-12-mobility-grade-separated"));
+        o.Schema = option("--schema", Env("GENESIS_SAVE_SCHEMA", "genesis-save-schema-14-streets-and-transit"));
         o.Host = option("--host", Env("GENESIS_MANAGER_HOST", "127.0.0.18"));
         o.Port = Int32.Parse(option("--port", Env("GENESIS_MANAGER_PORT", "1261")));
         o.GamePort = Int32.Parse(option("--game-port", Env("GENESIS_GAME_PORT", "1260")));
@@ -273,13 +273,20 @@ internal sealed class GenesisWindow : Form
     {
         Exception failure = null;
         try {
-            if (await StatusAsync() != null) throw new InvalidOperationException("The existing Genesis browser launcher is still open. Choose Quit Genesis there, then start this desktop application. No existing game was closed.");
+            // After a crash of this window its manager still saves the city before it closes. Wait for that.
+            for (int i = 0; await StatusAsync() != null; i++) {
+                if (i == 0) { Log("WAITING for the previous manager to close"); loading.Text = "Finishing your previous Genesis session…"; }
+                if (i >= 120) throw new InvalidOperationException("Genesis is already open in another window or in your browser. Choose Quit Genesis there, then start Genesis again. Nothing was closed.");
+                await Task.Delay(250);
+            }
+            loading.Text = "Starting Genesis…";
             var start = new ProcessStartInfo {
                 FileName = "node.exe", Arguments = "\"" + Path.Combine(o.Root, "repo_scripts", "city-manager", "manager.js") + "\"",
-                WorkingDirectory = o.Root, UseShellExecute = false, CreateNoWindow = true,
+                WorkingDirectory = o.Root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
                 RedirectStandardOutput = true, RedirectStandardError = true
             };
             var env = start.EnvironmentVariables;
+            env["GENESIS_OWNED_BY_WINDOW"] = "1"; // closing this pipe asks the manager to save and quit
             env["GENESIS_RUNTIME"] = o.Runtime; env["GENESIS_SAVE_SCHEMA"] = o.Schema;
             env["GENESIS_MANAGER_HOST"] = o.Host; env["GENESIS_MANAGER_PORT"] = o.Port.ToString();
             env["GENESIS_GAME_PORT"] = o.GamePort.ToString(); env["GENESIS_MANAGED_SAVES"] = o.Saves;
@@ -307,7 +314,12 @@ internal sealed class GenesisWindow : Form
             // Managed-save acknowledgments require the visible WebView renderer to stay responsive even while another window occludes it.
             options.AdditionalBrowserArguments = "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling";
             var browserEnvironment = await CoreWebView2Environment.CreateAsync(null, o.Profile, options);
-            await view.EnsureCoreWebView2Async(browserEnvironment);
+            // The browser part of a crashed window can hold the settings profile for a few more seconds.
+            for (int i = 0; ; i++) {
+                try { await view.EnsureCoreWebView2Async(browserEnvironment); break; }
+                catch (COMException ex) { if (ex.ErrorCode != unchecked((int)0x800700AA) || i >= 30) throw; if (i == 0) Log("WAITING for the previous window's browser"); }
+                await Task.Delay(500);
+            }
             var core = view.CoreWebView2;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.AreDevToolsEnabled = false;
@@ -394,9 +406,26 @@ internal sealed class GenesisWindow : Form
             }
         } catch (Exception ex) { Log("Empty manager cleanup: " + ex.Message); }
     }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool ShutdownBlockReasonCreate(IntPtr hwnd, string reason);
+    [DllImport("user32.dll")] static extern bool ShutdownBlockReasonDestroy(IntPtr hwnd);
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0016) { // WM_ENDSESSION
+            if (m.WParam != IntPtr.Zero && manager != null && !manager.HasExited) {
+                Log("WINDOWS SHUTDOWN: saving");
+                try { manager.StandardInput.Close(); Log(manager.WaitForExit(30000) ? "WINDOWS SHUTDOWN: saved, exit " + manager.ExitCode : "WINDOWS SHUTDOWN: still saving"); }
+                catch (Exception ex) { Log("WINDOWS SHUTDOWN: " + ex.Message); }
+                canClose = true;
+            }
+            ShutdownBlockReasonDestroy(Handle);
+        }
+        base.WndProc(ref m);
+    }
     async void OnClosing(object sender, FormClosingEventArgs e)
     {
         if (canClose || (manager != null && manager.HasExited && closedConfirmed)) return;
+        // Windows is shutting down: allow it, and save in WM_ENDSESSION below while Windows waits for us.
+        if (e.CloseReason == CloseReason.WindowsShutDown) { ShutdownBlockReasonCreate(Handle, "Genesis is saving your city."); return; }
         e.Cancel = true;
         if (closePending) return;
         if (!initialized) {

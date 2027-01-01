@@ -139,10 +139,17 @@ impl TripID {
         id
     }
     
-    pub fn spawn_with_owner(rough_source: RoughLocationID, rough_destination: RoughLocationID, listener: Option < TripListenerID >, instant: Instant, owner: TripOwner, allow_parking: bool, route: COption < ActiveRoute >, world: &mut World) -> Self {
+    pub fn spawn_with_owner(rough_source: RoughLocationID, rough_destination: RoughLocationID, listener: Option < TripListenerID >, instant: Instant, owner: TripOwner, allow_parking: bool, route: COption < ActiveRoute >, bus: COption < BusRide >, world: &mut World) -> Self {
         let id = TripID::from_raw(world.allocate_instance_id::<Trip>());
         let swarm = world.local_broadcast::<Trip>();
-        world.send(swarm, MSG_Trip_spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, route));
+        world.send(swarm, MSG_Trip_spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, route, bus));
+        id
+    }
+    
+    pub fn spawn_bus(rough_source: RoughLocationID, listener: TripListenerID, instant: Instant, world: &mut World) -> Self {
+        let id = TripID::from_raw(world.allocate_instance_id::<Trip>());
+        let swarm = world.local_broadcast::<Trip>();
+        world.send(swarm, MSG_Trip_spawn_bus(id, rough_source, listener, instant));
         id
     }
     
@@ -182,7 +189,9 @@ impl TripID {
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Trip_spawn(pub TripID, pub RoughLocationID, pub RoughLocationID, pub Option < TripListenerID >, pub Option < TripOwner >, pub Instant);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_Trip_spawn_with_owner(pub TripID, pub RoughLocationID, pub RoughLocationID, pub Option < TripListenerID >, pub Instant, pub TripOwner, pub bool, pub COption < ActiveRoute >);
+struct MSG_Trip_spawn_with_owner(pub TripID, pub RoughLocationID, pub RoughLocationID, pub Option < TripListenerID >, pub Instant, pub TripOwner, pub bool, pub COption < ActiveRoute >, pub COption < BusRide >);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_spawn_bus(pub TripID, pub RoughLocationID, pub TripListenerID, pub Instant);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Trip_parking_choice(pub ParkingChoice, pub Instant);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
@@ -384,8 +393,14 @@ pub fn auto_setup(system: &mut ActorSystem) {
     );
     
     system.add_spawner::<Trip, _, _>(
-        |&MSG_Trip_spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, ref route), world| {
-            Trip::spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, route, world)
+        |&MSG_Trip_spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, ref route, ref bus), world| {
+            Trip::spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, route, bus, world)
+        }, false
+    );
+    
+    system.add_spawner::<Trip, _, _>(
+        |&MSG_Trip_spawn_bus(id, rough_source, listener, instant), world| {
+            Trip::spawn_bus(id, rough_source, listener, instant, world)
         }, false
     );
     

@@ -54,8 +54,12 @@ fn failed_departure_preserves_previous_bay_and_actual_injection_releases_once(){
     let first=b.reserve(a,trip(1),rough(1),precise(l,5.0),rough(2),P2::new(30.0,20.0)).unwrap();
     assert!(b.injected(first,first.source));assert!(b.arrived(first,first.access));
     let second_key=GestureID::new();b.register_site(second_key,geometry(80.0));
-    // No car teleport if the member walked to a different logical source.
-    assert!(b.reserve(a,trip(2),rough(99),precise(l,5.0),rough(3),P2::new(90.0,20.0)).is_none());
+    // A member that walked on fetches the car. Until it is really on the
+    // road its old bay stays occupied, also when that trip is cancelled.
+    let t=b.reserve(a,trip(2),rough(99),precise(l,5.0),rough(3),P2::new(90.0,20.0)).unwrap();
+    assert_eq!(t.source,precise(l,5.0));assert_eq!(b.counts(),(0,1,1));
+    b.register_lane(lane(7,0),path(),None);assert_eq!(b.counts(),(0,1,1));
+    assert!(b.fail(t));assert_eq!(b.counts(),(1,0,1));
     let t=b.reserve(a,trip(2),rough(2),precise(l,40.0),rough(3),P2::new(90.0,20.0)).unwrap();
     assert_eq!(t.source,first.access);assert_eq!(t.bay.site,second_key);
     assert_eq!(b.counts(),(0,1,1));assert!(b.fail(t));assert_eq!(b.counts(),(1,0,1));
@@ -96,8 +100,14 @@ fn after_injection_failure_does_not_spawn_second_vehicle(){
     let t=b.reserve(a,trip(1),rough(1),precise(l,5.0),rough(2),P2::new(30.0,20.0)).unwrap();
     assert!(b.injected(t,t.source));assert!(b.fail(t));assert_eq!(b.vehicles[0].location,VehicleLocation::Unavailable);
     assert_eq!(b.counts(),(1,0,0));
-    assert!(b.reserve(a,trip(2),rough(1),precise(l,5.0),rough(2),P2::new(30.0,20.0)).is_none());
-    assert!(!b.arrived(t,t.access));
+    // The car was taken off the road with the failed trip: the same car can
+    // leave again, and messages of the old trip no longer count.
+    let again=b.reserve(a,trip(2),rough(1),precise(l,5.0),rough(2),P2::new(30.0,20.0)).unwrap();
+    assert!(!b.injected(t,t.source));assert!(!b.arrived(t,t.access));
+    assert!(b.injected(again,again.source));assert!(!b.arrived(t,t.access));
+    assert!(b.reserve(a,trip(3),rough(1),precise(l,5.0),rough(2),P2::new(30.0,20.0)).is_none());
+    assert!(b.arrived(again,again.access));
+    assert_eq!(b.vehicles.len(),1);assert_eq!(b.counts(),(0,0,1));
 }
 
 #[test]

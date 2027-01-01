@@ -10,6 +10,22 @@ pub enum BuildingMaterial {
     WoodenFence,
     MetalFence,
     LotAsphalt,
+    BrickWall,
+    Water,
+    Sand,
+    PaintRed,
+    PaintBlue,
+    PaintYellow,
+    #[serde(alias = "glass")]
+    Glass,
+    #[serde(alias = "door")]
+    Door,
+    #[serde(alias = "white")]
+    PaintWhite,
+    #[serde(alias = "dark")]
+    Dark,
+    TreeTrunk,
+    TreeCanopy,
 }
 
 impl ::std::fmt::Display for BuildingMaterial {
@@ -18,7 +34,7 @@ impl ::std::fmt::Display for BuildingMaterial {
     }
 }
 
-pub const ALL_MATERIALS: [BuildingMaterial; 10] = [
+pub const ALL_MATERIALS: [BuildingMaterial; 22] = [
     BuildingMaterial::WhiteWall,
     BuildingMaterial::TiledRoof,
     BuildingMaterial::FlatRoof,
@@ -29,6 +45,18 @@ pub const ALL_MATERIALS: [BuildingMaterial; 10] = [
     BuildingMaterial::WoodenFence,
     BuildingMaterial::MetalFence,
     BuildingMaterial::LotAsphalt,
+    BuildingMaterial::BrickWall,
+    BuildingMaterial::Water,
+    BuildingMaterial::Sand,
+    BuildingMaterial::PaintRed,
+    BuildingMaterial::PaintBlue,
+    BuildingMaterial::PaintYellow,
+    BuildingMaterial::Glass,
+    BuildingMaterial::Door,
+    BuildingMaterial::PaintWhite,
+    BuildingMaterial::Dark,
+    BuildingMaterial::TreeTrunk,
+    BuildingMaterial::TreeCanopy,
 ];
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]

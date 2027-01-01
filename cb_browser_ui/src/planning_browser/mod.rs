@@ -1,12 +1,12 @@
 use stdweb::serde::Serde;
 use kay::{World, Actor, External, ActorSystem, TypedID};
 use compact::{CHashMap};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use descartes::{LinePath, P2, EditArcLinePath, ResolutionStrategy, Closedness};
 use mesh_batcher::MeshGrouper;
 use cb_planning::{
     Project, GestureID, StepID, VersionedGesture, PrototypeID, PlanHistory, PlanResult, PlanHistoryUpdate, ProjectUpdate,
-    PlanResultUpdate, ActionGroups,
+    PlanResultUpdate, ActionGroups, Action, Prototype,
 };
 use cb_planning::plan_manager::ProjectID;
 use cb_planning::plan_manager::ui::{PlanningUI, PlanningUIID};
@@ -125,7 +125,8 @@ pub fn discard_project(project_id: Serde<ProjectID>) {
 }
 
 use transport::transport_planning::{RoadIntent, RoadLaneConfig, RoadSurface};
-use transport::transport_planning::vertical_planning::{RoadVerticalProfile,calculate_grade_separated_plan};
+use transport::transport_planning::vertical_planning::{RoadVerticalProfile,calculate_grade_separated_plan,explain};
+mod structure_preview;
 
 // Browser uses the same native parking geometry and road footprint math as
 // the authoritative simulation. Only actual accepted master gestures render
@@ -141,6 +142,7 @@ pub fn parking_visual(intent: Serde<CBGestureIntent>, context: Serde<Vec<CBGestu
                 match *item {
                     CBGestureIntent::Parking(ref p)=>if let Some(other)=::parking::layout(p,&roads){overlap|=::parking::physical_overlap(&lot,&other).unwrap_or(true);},
                     CBGestureIntent::Building(ref b)=>{overlap|=::parking::overlaps_parcel(&lot,&b.lot.area).unwrap_or(true);},
+                    CBGestureIntent::Roundabout(r)=>{overlap|=::parking::overlaps_parcel(&lot,&r.bounded().area()).unwrap_or(true);},
                     _=>{},
                 }
             }
@@ -162,6 +164,81 @@ pub fn parking_visual(intent: Serde<CBGestureIntent>, context: Serde<Vec<CBGestu
     ::stdweb::Value::Null
 }
 
+use transport::transport_planning::roundabout::{RoundaboutIntent, MIN_RADIUS, MAX_RADIUS};
+use transport::transport_planning::roundabout_site;
+
+/// Where a roundabout goes when the player points here.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn snap_roundabout(point: Serde<P2>, context: Serde<roundabout_site::Entries>) -> Serde<P2> {
+    if !point.0.x.is_finite() || !point.0.y.is_finite() { return point; }
+    Serde(roundabout_site::snap(point.0, &context.0, 20.0))
+}
+
+/// The ring as the simulation would build it, or why it does not fit.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn roundabout_visual(id: Serde<GestureID>, intent: Serde<CBGestureIntent>, context: Serde<roundabout_site::Entries>) -> ::stdweb::Value {
+    let ring: RoundaboutIntent = match intent.0 { CBGestureIntent::Roundabout(r) => r.bounded(), _ => return ::stdweb::Value::Null };
+    if !ring.center.x.is_finite() || !ring.center.y.is_finite() { return ::stdweb::Value::Null; }
+    let area = ring.area();
+    let outline = Mesh::from_path_as_band_asymmetric(area.primitives[0].boundary.path(), 1.0, 0.0, 0.0);
+    let (lanes, reason) = match roundabout_site::check(id.0, ring, &context.0) {
+        Ok(lanes) => (lanes.iter().map(|lane| ::transport::ui::lane_mesh(&lane.0)).sum(), None),
+        Err(reason) => {
+            let circle = ArcLinePath::circle(ring.center, ring.radius).map(|c| c.to_line_path());
+            (circle.map(|c| Mesh::from_path_as_band(&c, 3.0, 0.0)).unwrap_or_else(Mesh::empty), Some(reason.to_owned()))
+        }
+    };
+    js! { return { valid: @{reason.is_none()}, reason: @{reason}, lanes: @{to_js_mesh(&lanes)}, outline: @{to_js_mesh(&outline)} }; }
+}
+
+/// Why this road would stop an existing roundabout from working, if it does.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn roundabout_broken_by(id: Serde<GestureID>, intent: Serde<CBGestureIntent>, context: Serde<roundabout_site::Entries>) -> Option<String> {
+    roundabout_site::broken_by(id.0, intent.0, &context.0).map(|reason| reason.to_owned())
+}
+
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn roundabout_radius_limits() -> Serde<(f32, f32)> { Serde((MIN_RADIUS, MAX_RADIUS)) }
+
+use land_use::buildings::plotted::{self, PlottedID};
+
+/// Every building that the player can place, with its shape around the origin.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn plot_designs() -> ::stdweb::Array {
+    ::stdweb::Array::from(plotted::designs().iter().map(|design| {
+        let meshes = ::stdweb::Array::from(design.meshes().iter().map(|(material, mesh)|
+            js! { return { material: @{material.to_string()}, mesh: @{to_js_mesh(mesh)} }; }).collect::<Vec<_>>());
+        js! { return { number: @{u32::from(design.number.0)}, label: @{design.label()}, name: @{&design.name}, category: @{&design.category},
+            group: @{&design.group}, lot: [@{f64::from(design.lot.0)}, @{f64::from(design.lot.1)}], meshes: @{meshes} }; }
+    }).collect::<Vec<_>>())
+}
+
+/// Where this building lands when the player points here, and whether it fits.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn plot_visual(id: Serde<GestureID>, number: u32, point: Serde<P2>, turn: u32, context: Serde<roundabout_site::Entries>) -> ::stdweb::Value {
+    let intent = match plotted::place(PlottedID(number as u16), point.0, (turn % 4) as u8, &context.0) { Some(i) => i, None => return ::stdweb::Value::Null };
+    let reason = plotted::check(id.0, &intent, &context.0).err().map(|reason| reason.to_owned());
+    let pose = plotted::pose(&intent.lot);
+    let outline = Mesh::from_path_as_band_asymmetric(intent.lot.area.primitives[0].boundary.path(), 1.0, 0.0, 0.0);
+    js! { return { valid: @{reason.is_none()}, reason: @{reason}, intent: @{Serde(CBGestureIntent::Building(intent))}, outline: @{to_js_mesh(&outline)},
+        pose: [@{f64::from(pose.center.x)}, @{f64::from(pose.center.y)}, 0, @{f64::from(pose.along.x)}, @{f64::from(pose.along.y)}] }; }
+}
+
+/// Why this placed building does not fit, if it does not.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn plot_refused(id: Serde<GestureID>, intent: Serde<CBGestureIntent>, context: Serde<roundabout_site::Entries>) -> Option<String> {
+    match intent.0 {
+        CBGestureIntent::Building(ref b) => plotted::check(id.0, b, &context.0).err().map(|reason| reason.to_owned()),
+        _ => Some("This is not a building".to_owned()),
+    }
+}
+
+/// The placed building that this road or path would run through, if any.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn plot_blocking(id: Serde<GestureID>, intent: Serde<CBGestureIntent>, context: Serde<roundabout_site::Entries>) -> Option<String> {
+    plotted::blocked_by(id.0, intent.0, &context.0)
+}
+
 /// The same resolved road bands and zone geometry used by planning. Return
 /// None for incomplete gestures, natural vegetation and history tombstones.
 #[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
@@ -171,7 +248,7 @@ pub fn bulldozer_area(intent: Serde<CBGestureIntent>) -> Serde<Option<::descarte
     // geometry, especially for partially drawn or empty plans.
     let complete = js! {
         var gesture = @{Serde(&intent.0)};
-        return Boolean(gesture.Building || (gesture.Parking && gesture.Parking.corners.length >= 3) ||
+        return Boolean(gesture.Building || gesture.Roundabout || (gesture.Parking && gesture.Parking.corners.length >= 3) ||
             (gesture.Road && gesture.Road.path && gesture.Road.path.corners.length >= 2) ||
             (gesture.Zone && gesture.Zone.boundary && gesture.Zone.boundary.corners.length >= 3) ||
             (gesture.ActivePath && gesture.ActivePath.path && gesture.ActivePath.path.corners.length >= 2));
@@ -183,7 +260,7 @@ pub fn bulldozer_area(intent: Serde<CBGestureIntent>) -> Serde<Option<::descarte
     }
 }
 
-/// Fit authored ground-road points using Descartes' real minor arcs. Its
+/// Fit authored road, bridge and tunnel points using Descartes' real minor arcs. Its
 /// arc end tangent is radius-scaled; using that exact native tangent avoids
 /// the library's degenerate biarc fallback when a straight enters a curve.
 /// The serialized Corner fields are unchanged and old saved roads are not
@@ -192,7 +269,6 @@ pub fn bulldozer_area(intent: Serde<CBGestureIntent>) -> Serde<Option<::descarte
 pub fn fit_ground_road(intent: Serde<CBGestureIntent>, points: Serde<Vec<P2>>) -> Serde<Option<CBGestureIntent>> {
     use descartes::V2;
     let mut road=match intent.0 { CBGestureIntent::Road(r)=>r,_=>return Serde(None) };
-    if road.vertical!=RoadVerticalProfile::Ground {return Serde(Some(CBGestureIntent::Road(road)));}
     let pts=points.0;
     if pts.len()<2 || pts.iter().any(|p|!p.x.is_finite()||!p.y.is_finite()){return Serde(None);}
     let chords:Vec<V2>=pts.windows(2).map(|p|p[1]-p[0]).collect();
@@ -231,40 +307,18 @@ pub fn road_shape_validation(intent: Serde<CBGestureIntent>, points: Serde<Vec<P
             let path=arc.to_line_path_with_max_angle(0.12);
             let n=points.0.len();
             if (path.start()-points.0[0]).norm()>0.2 || (path.end()-points.0[n-1]).norm()>0.2 || !path.length().is_finite(){return false;}
-            // The flat planner distinguishes intersections between separate
-            // gestures, not a lane folding over its own band. Do not send an
-            // overlapping self-cross to the planner: build separate connected
-            // road segments instead. Ignore contiguous neighbouring samples
-            // on the same curved section.
-            let lane_width=::dimensions::LANE_DISTANCE;
-            let clearance=lane_width*(f32::from(road.lane_config.n_lanes_forward)+f32::from(road.lane_config.n_lanes_backward)+0.8);
-            let mut stations=vec![0.0f32];
-            for pair in path.points.windows(2) {stations.push(stations.last().unwrap()+(pair[1]-pair[0]).norm());}
-            let distance_to_segment=|p:P2,a:P2,b:P2|{
-                let ab=b-a;let den=ab.norm_squared();
-                if den<=0.00001 {(p-a).norm()} else {(p-(a+ab*((p-a).dot(&ab)/den).max(0.0).min(1.0))).norm()}
-            };
-            use descartes::{LineSegment,Intersect};
-            let segments:Vec<_>=path.points.windows(2).map(|p|(p[0],p[1])).collect();
-            for i in 0..segments.len() {
-                let (a,b)=segments[i];
-                for j in i+2..segments.len() {
-                    let(c,d)=segments[j];
-                    if a.x.min(b.x)>c.x.max(d.x)+clearance || c.x.min(d.x)>a.x.max(b.x)+clearance ||
-                       a.y.min(b.y)>c.y.max(d.y)+clearance || c.y.min(d.y)>a.y.max(b.y)+clearance {continue;}
-                    if !(LineSegment::new(a,b),LineSegment::new(c,d)).intersect().is_empty(){return false;}
-                    if stations[j]-stations[i+1]<clearance*2.5 {continue;}
-                    if distance_to_segment(a,c,d).min(distance_to_segment(b,c,d)).min(distance_to_segment(c,a,b)).min(distance_to_segment(d,a,b))<clearance{return false;}
-                }
-            }
+            // A road may cross or reach itself, but not run alongside itself.
+            if !::transport::transport_planning::self_crossing::allowed(&path,road.lane_config.normalized()) {return false;}
 
             let mut last=0.0;
             for i in 1..n {
                 let p=points.0[i];
-                let along=if i+1==n {path.length()} else {
-                    match path.project_with_max_distance(p,0.2,0.25) { Some((s,_))=>s,None=>return false }
-                };
                 let chord=(p-points.0[i-1]).norm();
+                // Look only just ahead: a road that crosses itself passes some places twice.
+                let along=if i+1==n {path.length()} else {
+                    match path.subsection(last,(last+chord*1.65+0.6).min(path.length()))
+                        .and_then(|ahead|ahead.project_with_max_distance(p,0.2,0.25)) { Some((s,_))=>last+s,None=>return false }
+                };
                 let span=along-last;
                 if chord<0.05 || span<0.0 || span>chord*1.65+0.5 {return false;}
                 last=along;
@@ -308,7 +362,7 @@ pub fn vertical_road_validation(intent:Serde<CBGestureIntent>,context:Serde<Vec<
         let h=PlanHistory::new().and_then(std::iter::once(&p));
         match calculate_grade_separated_plan(&h) {
             Ok(_)=>js!{return {valid:true};},
-            Err(e)=>{let reason=format!("{:?}",e);js!{return {valid:false,reason:@{reason}};}}
+            Err(e)=>{let reason=explain(e);js!{return {valid:false,reason:@{reason}};}}
         }
     } else { js!{return {valid:false,reason:"Not a road"};} }
 }
@@ -327,9 +381,10 @@ pub fn vertical_visual_meshes(context:Serde<Vec<(GestureID,CBGestureIntent)>>)->
     match calculate_grade_separated_plan(&h) {
         Ok(plan)=>{
             let v=plan.visual_meshes();
-            js!{return {valid:true,terrain:@{to_js_mesh(&v.terrain)},bridge:@{to_js_mesh(&v.bridge)},portals:@{to_js_mesh(&v.portals)}};}
+            let list=|meshes:&[Mesh]|::stdweb::Array::from(meshes.iter().map(to_js_mesh).collect::<Vec<_>>());
+            js!{return {valid:true,terrain:@{to_js_mesh(&v.terrain)},bridge:@{list(&v.bridge)},portals:@{list(&v.portals)}};}
         }
-        Err(e)=>{let reason=format!("{:?}",e);js!{return {valid:false,reason:@{reason},terrain:null,bridge:null,portals:null};}}
+        Err(e)=>{let reason=explain(e);js!{return {valid:false,reason:@{reason},terrain:null,bridge:null,portals:null};}}
     }
 }
 
@@ -393,7 +448,8 @@ pub struct BrowserPlanningUINonPersistedState {
     marked_road_steps: HashMap<GestureID, StepID>,
     projects: HashMap<ProjectID, Project<CBGestureIntent>>,
     result_preview: PlanResult<CBPrototypeKind>,
-    actions_preview: ActionGroups,
+    // Exactly the road prototypes whose meshes are in the construction preview.
+    previewed_road_prototypes: HashSet<PrototypeID>,
     awaiting_preview_update: bool,
     awaiting_plans_update: bool,
 
@@ -459,7 +515,7 @@ impl BrowserPlanningUI {
                 marked_road_steps: HashMap::new(),
                 projects: HashMap::new(),
                 result_preview: PlanResult::new(),
-                actions_preview: ActionGroups::new(),
+                previewed_road_prototypes: HashSet::new(),
                 awaiting_preview_update: false,
                 awaiting_plans_update: false,
                 surface_groupers: RoadSurface::ALL.iter().map(|s| (*s, MeshGrouper::new(2000))).collect(),
@@ -529,7 +585,8 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
             self.master_plan.apply_update(master_update);
             let road_steps: HashMap<GestureID, StepID> = self.master_plan.gestures.pairs()
                 .filter_map(|(id, VersionedGesture(gesture, step))|
-                    if let CBGestureIntent::Road(_) = gesture.intent { Some((*id,*step)) } else { None })
+                    match gesture.intent {
+                        CBGestureIntent::Road(_) | CBGestureIntent::Roundabout(_) => Some((*id,*step)), _ => None })
                 .collect();
             // The master also changes for vegetation and buildings. Do not
             // rerun road geometry unless a real road gesture has changed.
@@ -656,28 +713,7 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
                 .get(*prototype_id)
                 .expect("Should have prototype about to be dropped");
 
-            let corresponding_action = self.actions_preview.corresponding_action(*prototype_id);
             match prototype.kind {
-                CBPrototypeKind::Road(RoadPrototype::Lane(LanePrototype(_, _, surface))) | CBPrototypeKind::Road(RoadPrototype::GradeLane(LanePrototype(_,_,surface),_)) => match corresponding_action {
-                    Some(ref action) if action.is_construct() => {
-                        lanes_to_construct_rem.get_mut(&surface).unwrap().push(*prototype_id);
-                        if surface.marked() { lanes_to_construct_marker_rem.push(*prototype_id); }
-                    }
-                    _ => {}
-                },
-                CBPrototypeKind::Road(RoadPrototype::SwitchLane(SwitchLanePrototype(_, surface))) | CBPrototypeKind::Road(RoadPrototype::GradeSwitch(SwitchLanePrototype(_,surface),_)) => match corresponding_action {
-                    Some(ref action) if action.is_construct() => {
-                        if surface.marked() { lanes_to_construct_marker_gaps_rem.push(*prototype_id); }
-                    }
-                    _ => {}
-                },
-                CBPrototypeKind::Road(RoadPrototype::Intersection(IntersectionPrototype { surface, .. })) | CBPrototypeKind::Road(RoadPrototype::GradeIntersection(IntersectionPrototype{surface,..},_)) => match corresponding_action
-                {
-                    Some(ref action) if action.is_construct() => {
-                        lanes_to_construct_rem.get_mut(&surface).unwrap().push(*prototype_id);
-                    }
-                    _ => {}
-                },
                 CBPrototypeKind::Lot(LotPrototype {
                     ref lot, occupancy, ..
                 }) => {
@@ -699,54 +735,70 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
             }
         }
 
+        self.result_preview.apply_update(result_update);
+
+        // A road stays in the plan under the same prototype once it has been
+        // built, but is then no longer "to be constructed". Derive the preview
+        // from the current actions instead of only from changed prototypes:
+        // otherwise built roads keep their preview mesh, which then stays
+        // behind at the old position when the road is moved.
+        let to_construct: HashSet<PrototypeID> = new_actions.0.iter()
+            .flat_map(|group| group.0.iter())
+            .filter_map(|action| if let Action::Construct(id) = *action { Some(id) } else { None })
+            .collect();
+        for &id in self.previewed_road_prototypes.difference(&to_construct) {
+            for removed in lanes_to_construct_rem.values_mut() { removed.push(id); }
+            lanes_to_construct_marker_rem.push(id);
+            lanes_to_construct_marker_gaps_rem.push(id);
+        }
+        let mut previewed_road_prototypes = HashSet::new();
+        for &id in &to_construct {
+            let road = match self.result_preview.prototypes.get(id) {
+                Some(Prototype { kind: CBPrototypeKind::Road(road), .. }) => road,
+                _ => continue,
+            };
+            previewed_road_prototypes.insert(id);
+            if self.previewed_road_prototypes.contains(&id) { continue; }
+            match *road {
+                RoadPrototype::Lane(LanePrototype(ref path, _, surface)) => {
+                    lanes_to_construct_add.get_mut(&surface).unwrap().push((id, lane_mesh(path)));
+                    if surface.marked() {
+                        let marker = marker_mesh(path);
+                        lanes_to_construct_marker_add.push((id, marker.0));
+                        lanes_to_construct_marker_add.push((id, marker.1));
+                    }
+                }
+                RoadPrototype::GradeLane(LanePrototype(ref path, _, surface), grade) => {
+                    lanes_to_construct_add.get_mut(&surface).unwrap().push((id, lane_mesh_at_grade(path, grade)));
+                    if surface.marked() {
+                        let marker = marker_mesh(path);
+                        lanes_to_construct_marker_add.push((id, elevate_mesh(marker.0, path, grade)));
+                        lanes_to_construct_marker_add.push((id, elevate_mesh(marker.1, path, grade)));
+                    }
+                }
+                RoadPrototype::SwitchLane(SwitchLanePrototype(ref path, surface)) => if surface.marked() {
+                    lanes_to_construct_marker_gaps_add.push((id, switch_marker_gap_mesh(path)));
+                },
+                RoadPrototype::GradeSwitch(SwitchLanePrototype(ref path, surface), grade) => if surface.marked() {
+                    lanes_to_construct_marker_gaps_add.push((id, elevate_mesh(switch_marker_gap_mesh(path), path, grade)));
+                },
+                RoadPrototype::Intersection(IntersectionPrototype { ref connecting_lanes, surface, .. }) => {
+                    for &LanePrototype(ref path, _, _) in connecting_lanes.values().flat_map(|lanes| lanes) {
+                        lanes_to_construct_add.get_mut(&surface).unwrap().push((id, lane_mesh(path)));
+                    }
+                }
+                RoadPrototype::GradeIntersection(IntersectionPrototype { ref connecting_lanes, surface, .. }, grade) => {
+                    for &LanePrototype(ref path, _, _) in connecting_lanes.values().flat_map(|lanes| lanes) {
+                        lanes_to_construct_add.get_mut(&surface).unwrap().push((id, lane_mesh_at_grade(path, grade)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.previewed_road_prototypes = previewed_road_prototypes;
+
         for new_prototype in &result_update.new_prototypes {
-            let corresponding_action = new_actions.corresponding_action(new_prototype.id);
             match new_prototype.kind {
-                CBPrototypeKind::Road(RoadPrototype::GradeLane(LanePrototype(ref lane_path,_,surface),grade))=>{
-                    if corresponding_action.as_ref().map_or(false,|a|a.is_construct()){
-                        lanes_to_construct_add.get_mut(&surface).unwrap().push((new_prototype.id,lane_mesh_at_grade(lane_path,grade)));
-                        if surface.marked(){let m=marker_mesh(lane_path); lanes_to_construct_marker_add.push((new_prototype.id,elevate_mesh(m.0,lane_path,grade))); lanes_to_construct_marker_add.push((new_prototype.id,elevate_mesh(m.1,lane_path,grade)));}
-                    }
-                }
-                CBPrototypeKind::Road(RoadPrototype::GradeSwitch(SwitchLanePrototype(ref lane_path,surface),grade))=>{
-                    if corresponding_action.as_ref().map_or(false,|a|a.is_construct())&&surface.marked(){
-                        lanes_to_construct_marker_gaps_add.push((new_prototype.id,elevate_mesh(switch_marker_gap_mesh(lane_path),lane_path,grade)));
-                    }
-                }
-                CBPrototypeKind::Road(RoadPrototype::GradeIntersection(IntersectionPrototype{ref connecting_lanes,surface,..},grade))=>{
-                    if corresponding_action.as_ref().map_or(false,|a|a.is_construct()){
-                        for &LanePrototype(ref path,_,_) in connecting_lanes.values().flat_map(|l|l){lanes_to_construct_add.get_mut(&surface).unwrap().push((new_prototype.id,lane_mesh_at_grade(path,grade)));}
-                    }
-                }
-                CBPrototypeKind::Road(RoadPrototype::Lane(LanePrototype(ref lane_path, _, surface))) => {
-                    match corresponding_action {
-                        Some(ref action) if action.is_construct() => {
-                            lanes_to_construct_add.get_mut(&surface).unwrap().push((new_prototype.id, lane_mesh(lane_path)));
-                            if surface.marked() {
-                                let marker = marker_mesh(lane_path);
-                                lanes_to_construct_marker_add.push((new_prototype.id, marker.0)); lanes_to_construct_marker_add.push((new_prototype.id, marker.1));
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                CBPrototypeKind::Road(RoadPrototype::SwitchLane(SwitchLanePrototype(
-                    ref lane_path, surface,
-                ))) => match corresponding_action {
-                    Some(ref action) if action.is_construct() => {
-                        if surface.marked() { lanes_to_construct_marker_gaps_add.push((new_prototype.id, switch_marker_gap_mesh(lane_path))); }
-                    }
-                    _ => {}
-                },
-                CBPrototypeKind::Road(RoadPrototype::Intersection(IntersectionPrototype {
-                    ref connecting_lanes, surface,
-                    ..
-                })) => match corresponding_action {
-                    Some(ref action) if action.is_construct() => {
-                        for &LanePrototype(ref lane_path, _, _) in connecting_lanes.values().flat_map(|lanes| lanes) { lanes_to_construct_add.get_mut(&surface).unwrap().push((new_prototype.id, lane_mesh(lane_path))); }
-                    }
-                    _ => {}
-                },
                 CBPrototypeKind::Lot(LotPrototype {
                     ref lot, occupancy, ..
                 }) => {
@@ -910,8 +962,6 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
             }));
         }
 
-        self.result_preview.apply_update(result_update);
-        self.actions_preview = new_actions.clone();
         self.awaiting_preview_update = false;
     }
 }

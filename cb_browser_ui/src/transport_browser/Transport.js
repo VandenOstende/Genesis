@@ -5,6 +5,9 @@ import { mast, gantryMast, mastExtension, crossarm, backplate, head, hoods, redL
 import { RenderLayer } from '../browser_utils/Utils';
 import React from 'react';
 import {meshes as activeMeshes,buildActiveInstances} from './activeMobilityMesh';
+import {meshes as busMeshes,buildBusInstances,buildStopInstances,lineStops} from './busMesh';
+import {trafficScale,scaledMesh} from './trafficScale';
+import {crossingMesh} from './crossingMesh';
 
 export const initialState = {
     rendering: {
@@ -40,6 +43,10 @@ export const initialState = {
         carInstances: [],
         parkedCarInstances: [],
         activeMobility: [],
+        crossings: [],
+        unusableCrossings: 0,
+        busInstances: [],
+        transit: {lines: [], people: []},
         signalStates: [],
         signalApproaches: []
     },
@@ -52,14 +59,22 @@ const asphaltInstance = new Float32Array([0.0, 0.0, 0.0, 1.0, 0.0, ...colors.asp
 const roadMarkerInstance = new Float32Array([0.0, 0.0, 0.0, 1.0, 0.0, ...colors.roadMarker]);
 // Monet gamma-corrects mesh colours; the clear grass colour is already display-space.
 const terrainInstance=new Float32Array([0,0,0,1,0,...colors.grass.map(c=>Math.pow(c,2.2))]);
-const bridgeInstance=new Float32Array([0,0,0,1,0,.39,.42,.43]);
-const portalInstance=new Float32Array([0,0,0,1,0,.35,.36,.34]);
+export const bridgeInstance=new Float32Array([0,0,0,1,0,.39,.42,.43]);
+export const portalInstance=new Float32Array([0,0,0,1,0,.35,.36,.34]);
 
 export function Layers(props) {
     const { state } = props
     const meshes = state.transport.rendering.staticMeshes;
     const signals = buildSignalInstances(state.transport.rendering.signalStates,state.transport.rendering.signalApproaches);
-    const activeInstances=buildActiveInstances(state.transport.rendering.activeMobility);
+    const activeInstances=buildActiveInstances([...state.transport.rendering.activeMobility,...state.transport.rendering.transit.people]);
+    const crossings=state.transport.rendering.crossings,crossingKey=JSON.stringify((crossings||[]).map(c=>[c.points,c.stripes,c.width]));
+    const zebra=React.useMemo(()=>crossingMesh(crossings),[crossingKey]);
+    const buses=buildBusInstances(state.transport.rendering.busInstances);
+    const busStops=buildStopInstances(lineStops(state.transport.rendering.transit));
+    const scaleOf=kind=>trafficScale(kind,state.camera.distance,window.innerHeight,state.settings.camera.verticalFov);
+    const activeScale={walk:scaleOf('walk'),bike:scaleOf('bicycle')};
+    const busScale=scaleOf('bus'),stopScale=scaleOf('busStop');
+    const visibleCar=scaledMesh(meshes.car,scaleOf('car'));
     const structureMode=state.transport.rendering.structureAsphaltGroups.size+state.transport.rendering.structureGravelGroups.size+state.transport.rendering.structureDirtGroups.size>0;
     const context=state.planning.master.gestures;
     const roadKey=React.useMemo(()=>JSON.stringify(Object.entries(context||{}).map(([id,v])=>[id,v?.[0]?.intent]).filter(([,i])=>i?.Road).sort(([a],[b])=>a.localeCompare(b))),[context]);
@@ -97,13 +112,13 @@ export function Layers(props) {
         <RenderLayer
             renderOrder={renderOrder.trafficStopLines}
             decal={!structureMode}
-            batches={[{mesh:meshes.signalStopLine,instances:signals.stopLine}]} />,
+            batches={[{mesh:meshes.signalStopLine,instances:signals.stopLine},...(zebra.indices.length?[{mesh:zebra,instances:roadMarkerInstance}]:[])]} />,
         // Supporting geometry is native accepted-section output; depth
         // testing and actual cutout terrain hide underground plateau normally.
         <RenderLayer renderOrder={renderOrder.trafficSignals-.95} decal={false}
             batches={structureMode&&visual.valid?[
-                ...(visual.bridge?[{mesh:visual.bridge,instances:bridgeInstance}]:[]),
-                ...(visual.portals?[{mesh:visual.portals,instances:portalInstance}]:[])
+                ...(visual.bridge||[]).map(mesh=>({mesh,instances:bridgeInstance})),
+                ...(visual.portals||[]).map(mesh=>({mesh,instances:portalInstance}))
             ]:[]}/>,
         <RenderLayer
             renderOrder={renderOrder.trafficSignals-0.8}
@@ -141,9 +156,12 @@ export function Layers(props) {
             renderOrder={renderOrder.cars}
             decal={false}
             batches={[{
-                mesh: state.transport.rendering.staticMeshes.car,
+                mesh: visibleCar,
                 instances: state.transport.rendering.carInstances
-            },...(state.settings.rendering.parkedCars?[{mesh:state.transport.rendering.staticMeshes.car,instances:state.transport.rendering.parkedCarInstances}]:[])]} />,
-        <RenderLayer renderOrder={renderOrder.cars+1} decal={false} batches={Object.entries(activeMeshes).map(([key,mesh])=>({mesh,instances:activeInstances[key]}))} />
+            },...(state.settings.rendering.parkedCars?[{mesh:visibleCar,instances:state.transport.rendering.parkedCarInstances}]:[])]} />,
+        <RenderLayer renderOrder={renderOrder.cars+.5} decal={false} batches={[
+            ...['body','dark','roof'].map(part=>({mesh:scaledMesh(busMeshes[part],busScale),instances:buses[part]})),
+            ...['pole','sign'].map(part=>({mesh:scaledMesh(busMeshes[part],stopScale),instances:busStops[part]}))]}/>,
+        <RenderLayer renderOrder={renderOrder.cars+1} decal={false} batches={Object.entries(activeMeshes).map(([key,mesh])=>({mesh:scaledMesh(mesh,key.startsWith('walk')?activeScale.walk:activeScale.bike),instances:activeInstances[key]}))} />
     ];
 }

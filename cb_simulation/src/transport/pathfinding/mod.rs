@@ -37,6 +37,43 @@ pub trait Link: Actor {
         self.core_mut().query_routes_next_tick = true;
     }
 
+    /// The link that gave us our landmark is gone. Keeping that landmark would
+    /// advertise a location nobody can find a route to, so start a new one.
+    fn lose_landmark(&mut self, world: &mut World) {
+        let old = match self.core().location {
+            Some(old) if !old.is_landmark() => old,
+            _ => return,
+        };
+        let new = if self.can_be_landmark() {
+            Some(Location::landmark(self.id_as()))
+        } else {
+            None
+        };
+        if new.is_some() {
+            for attachee in &self.core().attachees {
+                attachee.location_changed(Some(old), new, world);
+            }
+        } else {
+            for successor in self.successors() {
+                successor.link.landmark_lost(self.id_as(), world);
+            }
+        }
+        let learned_from = new.map(|own| own.landmark);
+        let core = self.core_mut();
+        core.location = new;
+        core.hops_from_landmark = 0;
+        core.learned_landmark_from = learned_from;
+        core.routes_changed = true;
+        core.tell_to_forget_next_tick.push(old);
+        self.on_native_location_changed(world);
+    }
+
+    fn landmark_lost(&mut self, from: LinkID, world: &mut World) {
+        if self.core().learned_landmark_from == Some(from) {
+            self.lose_landmark(world);
+        }
+    }
+
     fn pathfinding_tick(&mut self, world: &mut World) {
         if let Some(location) = self.core().location {
             for LinkConnection {
@@ -54,18 +91,7 @@ pub trait Link: Actor {
                 );
             }
         } else if self.can_be_landmark() && (self.predecessors().len() >= MIN_LANDMARK_INCOMING || self.can_seed_grade_landmark()) {
-            *self.core_mut() = PathfindingCore {
-                location: Some(Location::landmark(self.id_as())),
-                hops_from_landmark: 0,
-                learned_landmark_from: Some(self.id_as()),
-                routes: CHashMap::new(),
-                routes_changed: true,
-                query_routes_next_tick: false,
-                tell_to_forget_next_tick: CVec::new(),
-                routing_timeout: ROUTING_TIMEOUT_AFTER_CHANGE,
-                attachees: self.core().attachees.clone(),
-            };
-            self.on_native_location_changed(world);
+            self.become_landmark(world);
         }
 
         if self.core().routing_timeout > 0 {
@@ -98,6 +124,21 @@ pub trait Link: Actor {
                 self.core_mut().routes_changed = false;
             }
         }
+    }
+
+    fn become_landmark(&mut self, world: &mut World) {
+        *self.core_mut() = PathfindingCore {
+            location: Some(Location::landmark(self.id_as())),
+            hops_from_landmark: 0,
+            learned_landmark_from: Some(self.id_as()),
+            routes: CHashMap::new(),
+            routes_changed: true,
+            query_routes_next_tick: false,
+            tell_to_forget_next_tick: CVec::new(),
+            routing_timeout: ROUTING_TIMEOUT_AFTER_CHANGE,
+            attachees: self.core().attachees.clone(),
+        };
+        self.on_native_location_changed(world);
     }
 
     fn query_routes(&mut self, requester: LinkID, connection_cost: f32, world: &mut World) {

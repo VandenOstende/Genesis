@@ -9,6 +9,7 @@ use ordered_float::OrderedFloat;
 use super::lane::{Lane, LaneID, SwitchLane, SwitchLaneID};
 use super::lane::connectivity::Interaction;
 use super::microtraffic::LaneLikeID;
+use super::active_mobility::ActiveMobilityID;
 
 use cb_planning::{Prototype, PrototypeID};
 use super::lane::grade::LaneGrade;
@@ -77,6 +78,16 @@ impl RoadPrototype {
                     })
                     .collect::<Vec<_>>();
 
+                if intersection.is_roundabout() {
+                    let paths = intersection.connecting_lanes.values()
+                        .flat_map(|group| group.iter().map(|lane| lane.0.clone()));
+                    let lanes = ids.iter().cloned().zip(paths).collect::<Vec<_>>();
+                    for (reporter, rule) in super::transport_planning::roundabout::yield_rules(&lanes) {
+                        reporter.add_yield_rule(rule, world);
+                    }
+                    return ids.into_iter().map(std::convert::Into::into).collect();
+                }
+
                 for id in &ids {
                     id.start_connecting_overlaps(
                         ids.iter().filter(|&other| other != id).cloned().collect(),
@@ -130,7 +141,7 @@ pub struct ConstructionInfo {
     pub path: LinePath,
     pub grade: LaneGrade,
     pub progress: f32,
-    unbuilding_for: Option<CBConstructionID>,
+    pub(crate) unbuilding_for: Option<CBConstructionID>,
     disconnects_remaining: u8,
 }
 
@@ -175,9 +186,14 @@ impl Lane {
         );
         if !on_intersection && grade.is_flat() {
             SwitchLaneID::global_broadcast(world).connect_switch_to_normal(id, path.clone(), grade, world);
+            ActiveMobilityID::global_first(world).register_lane(id.into(), path.clone(), world);
         }
         report_to.action_done(id.into(), world);
         Lane::spawn(id, path, on_intersection, signal_controlled, timings, surface, grade, world)
+    }
+
+    pub fn add_yield_rule(&mut self, rule: Interaction, _: &mut World) {
+        self.connectivity.interactions.push(rule);
     }
 
     pub fn start_connecting_overlaps(&mut self, lanes: &CVec<LaneID>, world: &mut World) {
@@ -377,12 +393,17 @@ impl Lane {
 
         self.microtraffic.obstacles.drain();
 
-        let self_as_rough_location = self.id_as();
+        // Nobody can go on from a lane that is about to disappear.
+        let location_now = if self.construction.unbuilding_for.is_some() {
+            None
+        } else {
+            Some(self.id_as())
+        };
 
-        for car in self.microtraffic.cars.drain() {
+        for car in self.microtraffic.cars.drain().chain(self.microtraffic.joining.drain()) {
             car.trip.finish(
                 TripResult {
-                    location_now: Some(self_as_rough_location),
+                    location_now,
                     fate: TripFate::HopDisconnected,
                 },
                 world,
@@ -390,6 +411,7 @@ impl Lane {
         }
 
         ::transport::pathfinding::Link::on_disconnect(self);
+        self.drop_disconnected_landmark(world);
         other_id.on_confirm_disconnect(world);
     }
 
@@ -400,12 +422,17 @@ impl Lane {
 
         self.microtraffic.obstacles.drain();
 
-        let self_as_rough_location = self.id_as();
+        // Nobody can go on from a lane that is about to disappear.
+        let location_now = if self.construction.unbuilding_for.is_some() {
+            None
+        } else {
+            Some(self.id_as())
+        };
 
-        for car in self.microtraffic.cars.drain() {
+        for car in self.microtraffic.cars.drain().chain(self.microtraffic.joining.drain()) {
             car.trip.finish(
                 TripResult {
-                    location_now: Some(self_as_rough_location),
+                    location_now,
                     fate: TripFate::HopDisconnected,
                 },
                 world,
@@ -413,6 +440,7 @@ impl Lane {
         }
 
         ::transport::pathfinding::Link::on_disconnect(self);
+        self.drop_disconnected_landmark(world);
         other_id.on_confirm_disconnect(world);
     }
 
@@ -477,8 +505,9 @@ impl Lane {
 impl Lane {
     fn finalize(&self, report_to: CBConstructionID, world: &mut World) {
         report_to.action_done(self.id_as(), world);
+        ActiveMobilityID::global_first(world).remove_lane(self.id_as(), world);
 
-        for car in &self.microtraffic.cars {
+        for car in self.microtraffic.cars.iter().chain(self.microtraffic.joining.iter()) {
             car.trip.finish(
                 TripResult {
                     location_now: None,
@@ -545,6 +574,9 @@ impl SwitchLane {
         world: &mut World,
     ) -> SwitchLane {
         LaneID::global_broadcast(world).connect_to_switch(id, world);
+        if grade.is_flat() {
+            ActiveMobilityID::global_first(world).register_lane(id.into(), path.clone(), world);
+        }
 
         let lane = SwitchLane::spawn(id, path, surface, grade, world);
         super::ui::on_build_switch(&lane, world);
@@ -702,6 +734,7 @@ impl SwitchLane {
 impl SwitchLane {
     fn finalize(&self, report_to: CBConstructionID, world: &mut World) {
         report_to.action_done(self.id_as(), world);
+        ActiveMobilityID::global_first(world).remove_lane(self.id_as(), world);
 
         for car in &self.microtraffic.cars {
             car.trip.finish(

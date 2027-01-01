@@ -56,11 +56,21 @@ impl LaneLikeID {
     pub fn add_obstacles(self, obstacles: CVec < Obstacle >, from: LaneLikeID, world: &mut World) {
         world.send(self.as_raw(), MSG_LaneLike_add_obstacles(obstacles, from));
     }
+    
+    pub fn hold_for_crossing(self, id: u64, zone: CrossingZone, since: Instant, world: &mut World) {
+        world.send(self.as_raw(), MSG_LaneLike_hold_for_crossing(id, zone, since));
+    }
+    
+    pub fn release_crossing(self, id: u64, world: &mut World) {
+        world.send(self.as_raw(), MSG_LaneLike_release_crossing(id));
+    }
 
     pub fn register_trait(system: &mut ActorSystem) {
         system.register_trait::<LaneLikeRepresentative>();
         system.register_trait_message::<MSG_LaneLike_add_car>();
         system.register_trait_message::<MSG_LaneLike_add_obstacles>();
+        system.register_trait_message::<MSG_LaneLike_hold_for_crossing>();
+        system.register_trait_message::<MSG_LaneLike_release_crossing>();
     }
 
     pub fn register_implementor<Act: Actor + LaneLike>(system: &mut ActorSystem) {
@@ -76,6 +86,18 @@ impl LaneLikeID {
                 instance.add_obstacles(obstacles, from, world); Fate::Live
             }, false
         );
+        
+        system.add_handler::<Act, _, _>(
+            |&MSG_LaneLike_hold_for_crossing(id, zone, since), instance, world| {
+                instance.hold_for_crossing(id, zone, since, world); Fate::Live
+            }, false
+        );
+        
+        system.add_handler::<Act, _, _>(
+            |&MSG_LaneLike_release_crossing(id), instance, world| {
+                instance.release_crossing(id, world); Fate::Live
+            }, false
+        );
     }
 }
 
@@ -83,10 +105,26 @@ impl LaneLikeID {
 struct MSG_LaneLike_add_car(pub LaneCar, pub Option < LaneLikeID >, pub Instant);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_LaneLike_add_obstacles(pub CVec < Obstacle >, pub LaneLikeID);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_LaneLike_hold_for_crossing(pub u64, pub CrossingZone, pub Instant);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_LaneLike_release_crossing(pub u64);
 
 
 
 impl LaneID {
+    pub fn start_bus(self, bus: LaneCar, world: &mut World) {
+        world.send(self.as_raw(), MSG_Lane_start_bus(bus));
+    }
+    
+    pub fn depart_bus(self, trip: TripID, to: pathfinding :: PreciseLocation, world: &mut World) {
+        world.send(self.as_raw(), MSG_Lane_depart_bus(trip, to));
+    }
+    
+    pub fn measure_bus_leg(self, from: f32, to: pathfinding :: PreciseLocation, line: :: cb_planning :: GestureID, stop: u16, revision: u32, transit: :: transport :: transit :: TransitID, world: &mut World) {
+        world.send(self.as_raw(), MSG_Lane_measure_bus_leg(from, to, line, stop, revision, transit));
+    }
+    
     pub fn cancel_owned_trip(self, trip: TripID, world: &mut World) {
         world.send(self.as_raw(), MSG_Lane_cancel_owned_trip(trip));
     }
@@ -96,6 +134,12 @@ impl LaneID {
     }
 }
 
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Lane_start_bus(pub LaneCar);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Lane_depart_bus(pub TripID, pub pathfinding :: PreciseLocation);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Lane_measure_bus_leg(pub f32, pub pathfinding :: PreciseLocation, pub :: cb_planning :: GestureID, pub u16, pub u32, pub :: transport :: transit :: TransitID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Lane_cancel_owned_trip(pub TripID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
@@ -141,6 +185,24 @@ pub fn auto_setup(system: &mut ActorSystem) {
     LaneLikeID::register_trait(system);
     LaneLikeID::register_implementor::<Lane>(system);
     TemporalID::register_implementor::<Lane>(system);
+    system.add_handler::<Lane, _, _>(
+        |&MSG_Lane_start_bus(bus), instance, world| {
+            instance.start_bus(bus, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Lane, _, _>(
+        |&MSG_Lane_depart_bus(trip, to), instance, world| {
+            instance.depart_bus(trip, to, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Lane, _, _>(
+        |&MSG_Lane_measure_bus_leg(from, to, line, stop, revision, transit), instance, world| {
+            instance.measure_bus_leg(from, to, line, stop, revision, transit, world); Fate::Live
+        }, false
+    );
+    
     system.add_handler::<Lane, _, _>(
         |&MSG_Lane_cancel_owned_trip(trip), instance, world| {
             instance.cancel_owned_trip(trip, world); Fate::Live

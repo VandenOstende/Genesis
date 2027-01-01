@@ -18,7 +18,7 @@ use self::household_kinds::bakery::BakeryID;
 use self::household_kinds::neighboring_town_trade::NeighboringTownTradeID;
 use land_use::buildings::BuildingStyle;
 use land_use::vacant_lots::VacantLotID;
-use land_use::zone_planning::BuildingIntent;
+use land_use::zone_planning::{BuildingIntent, LandUse};
 use cb_planning::{Project, PrototypeID, Plan, GestureID, Gesture};
 use planning::{CBPlanManagerID, CBGestureIntent};
 
@@ -69,6 +69,9 @@ pub struct ImmigrationManager {
     time: TimeID,
     development_manager: DevelopmentManagerID,
     state: ImmigrationManagerState,
+    /// A town without a shop has nowhere to go, so one comes first.
+    has_shop: bool,
+    shop_had_its_turn: bool,
 }
 
 impl ImmigrationManager {
@@ -85,6 +88,8 @@ impl ImmigrationManager {
             time,
             development_manager,
             state: ImmigrationManagerState::Idle,
+            has_shop: false,
+            shop_had_its_turn: false,
         }
     }
 }
@@ -148,6 +153,21 @@ impl Sleeper for ImmigrationManager {
                     HouseholdTypeToSpawn::Bakery
                 };
 
+                // Mills and bakeries take turns with the first shop.
+                let household_type_to_spawn = match household_type_to_spawn {
+                    HouseholdTypeToSpawn::Mill | HouseholdTypeToSpawn::Bakery
+                        if !self.has_shop =>
+                    {
+                        self.shop_had_its_turn = !self.shop_had_its_turn;
+                        if self.shop_had_its_turn {
+                            HouseholdTypeToSpawn::GroceryShop
+                        } else {
+                            household_type_to_spawn
+                        }
+                    }
+                    other => other,
+                };
+
                 debug(
                     LOG_T,
                     format!("Trying to spawn {:?}", household_type_to_spawn),
@@ -168,7 +188,7 @@ impl Sleeper for ImmigrationManager {
             ImmigrationManagerState::FindingBuilding(household_type_to_spawn) => {
                 // didn't find a building in time
                 self.development_manager
-                    .try_develop(building_style_for(household_type_to_spawn), world);
+                    .try_develop(building_style_for(household_type_to_spawn), self.has_shop, world);
 
                 ImmigrationManagerState::Idle
             }
@@ -191,6 +211,7 @@ impl ImmigrationManager {
                         FamilyID::move_into(3, building_id, self.time, world).into()
                     }
                     HouseholdTypeToSpawn::GroceryShop => {
+                        self.has_shop = true;
                         GroceryShopID::move_into(building_id, self.time, world).into()
                     }
                     HouseholdTypeToSpawn::GrainFarm => {
@@ -228,6 +249,7 @@ pub struct DevelopmentManager {
     time: TimeID,
     plan_manager: CBPlanManagerID,
     building_to_develop: COption<BuildingStyle>,
+    has_shop: bool,
 }
 
 impl DevelopmentManager {
@@ -242,10 +264,12 @@ impl DevelopmentManager {
             time,
             plan_manager,
             building_to_develop: COption(None),
+            has_shop: false,
         }
     }
 
-    pub fn try_develop(&mut self, building_style: BuildingStyle, world: &mut World) {
+    pub fn try_develop(&mut self, building_style: BuildingStyle, has_shop: bool, world: &mut World) {
+        self.has_shop = has_shop;
         if self.building_to_develop.is_none() {
             debug(
                 LOG_T,
@@ -267,6 +291,13 @@ impl DevelopmentManager {
         world: &mut World,
     ) {
         if let Some(building_to_develop) = *self.building_to_develop {
+            // Commercial land is kept for the first shop.
+            if !self.has_shop
+                && building_to_develop != BuildingStyle::GroceryShop
+                && building_intent.lot.zone_configs.iter().any(|zone| zone.land_use == LandUse::Commercial)
+            {
+                return;
+            }
             if building_to_develop == building_intent.building_style {
                 debug(
                     LOG_T,

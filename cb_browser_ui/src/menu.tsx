@@ -116,13 +116,13 @@ export default function MainMenu(props: { state, setState, settingSpecs }) {
                         <p><em>1) Choose Roads, Zones or Bulldozer from the tools.</em></p>
                         <p><em>2) Draw a road or zone directly; double-click the last point to build.</em></p>
                         <h2>Building Roads</h2>
-                        <p><em>1) Go to road planning mode by clicking the road icon.</em></p>
+                        <p><em>1) Choose the Roads tool by clicking the road icon.</em></p>
                         <p><em>2) Start a new road by clicking on the map</em> and continue to click to add road nodes.</p>
                         <p><em>3) To finish a road, double-click when placing the last node.</em></p>
                         <p>You can move control points of existing points around, but nothing more yet (delete, extend road yet).</p>
                         <p>Roads that lead further away automatically get a neighboring town connection (double arrow). These move as you expand your town.</p>
                         <h2>Building Zones</h2>
-                        <p><em>1) Go to zone planning mode by clicking the zone icon</em> next to the road icon.</p>
+                        <p><em>1) Choose the Zones tool by clicking the zone icon</em> next to the road icon.</p>
                         <p><em>2) Draw zone shapes by selecting a zone type, then clicking on the map</em> to define its corners.</p>
                         <p><em>3) Double clicking finishes a shape.</em> (A zone has to touch a road to become useable)</p>
                         <p>Completed zone shapes take effect directly.</p>

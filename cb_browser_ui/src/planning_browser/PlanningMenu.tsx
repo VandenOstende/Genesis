@@ -19,7 +19,7 @@ import { DEFAULT_ROAD_PRESET, getRoadPreset, selectedSurface, selectedVertical, 
 export function PlanningMenu({ state, planningMode, setPlanningMode, intent, setIntent, resetGesture, drawing, roadEdit, setRoadEdit, busy, canInspect, status, cancelDrawing }) {
     return <ToToolPortal>
         <Toolbar id="main-toolbar"
-            options={{inspection:{description:"Inspection",disabled:drawing||(busy&&!canInspect)},roads:{description:"Roads",disabled:drawing||busy},zoning:{description:"Zones",disabled:drawing||busy},parking:typeof window.cbRustBrowser.parking_visual==='function'?{description:"Parking",disabled:drawing||busy}:null,paths:typeof window.cbRustBrowser.new_active_path_intent==='function'?{description:"Paths",color:"#b8a78a",disabled:drawing||busy}:null,bulldozer:{description:"Bulldozer",disabled:drawing||busy}}}
+            options={{inspection:{description:"Inspection",disabled:drawing||(busy&&!canInspect)},roads:{description:"Roads",disabled:drawing||busy},roundabout:typeof window.cbRustBrowser.roundabout_visual==='function'?{description:"Roundabouts",disabled:drawing||busy}:null,zoning:{description:"Zones",disabled:drawing||busy},buildings:typeof window.cbRustBrowser.plot_designs==='function'?{description:"Civic and park buildings",disabled:drawing||busy}:null,parking:typeof window.cbRustBrowser.parking_visual==='function'?{description:"Parking",disabled:drawing||busy}:null,paths:typeof window.cbRustBrowser.new_active_path_intent==='function'?{description:"Paths",color:"#b8a78a",disabled:drawing||busy}:null,buses:typeof window.cbRustBrowser.snap_bus_stop==='function'?{description:"Buses",disabled:drawing||busy}:null,bulldozer:{description:"Bulldozer",disabled:drawing||busy}}}
             value={planningMode||'inspection'}
             onChange={mode=>{
                 if(drawing||(busy&&!(mode==='inspection'&&canInspect)))return;
@@ -56,16 +56,14 @@ export function PlanningMenu({ state, planningMode, setPlanningMode, intent, set
                 }} cutaway={!!state.transport?.rendering?.tunnelCutaway} onCutaway={value=>{
                     window.cbReactApp.boundSetState(s=>window.update(s,{transport:{rendering:{tunnelCutaway:{$set:value}}}}));
                 }} />}
-        {planningMode === "paths" && <ActivePathTools agents={state.transport.rendering.activeMobility||[]} intent={intent} busy={drawing||busy} master={state.planning.master} edit={roadEdit} onEdit={setRoadEdit} onSelect={kind=>{if(!drawing&&!busy){setRoadEdit(false);setIntent(activePathIntent(window.cbRustBrowser,kind));}}} />}
+        {planningMode === "paths" && <ActivePathTools agents={state.transport.rendering.activeMobility||[]} crossings={state.transport.rendering.crossings||[]} unusable={state.transport.rendering.unusableCrossings||0} intent={intent} busy={drawing||busy} master={state.planning.master} edit={roadEdit} onEdit={setRoadEdit} onSelect={kind=>{if(!drawing&&!busy){setRoadEdit(false);setIntent(activePathIntent(window.cbRustBrowser,kind));}}} />}
         {planningMode == "zoning" &&
             <Toolbar id="zoning-toolbar"
                 options={{
                     Residential: { description: "Residential", color: toCSS(fromLinFloat(colors["Residential"])) },
                     Commercial: { description: "Commercial", color: toCSS(fromLinFloat(colors["Commercial"])) },
                     Industrial: { description: "Industrial", color: toCSS(fromLinFloat(colors["Industrial"])) },
-                    Agricultural: { description: "Agricultural", color: toCSS(fromLinFloat(colors["Agricultural"])) },
-                    Recreational: { description: "Recreational", color: toCSS(fromLinFloat(colors["Recreational"])) },
-                    Administrative: { description: "Administrative", color: toCSS(fromLinFloat(colors["Administrative"])) }
+                    Agricultural: { description: "Agricultural", color: toCSS(fromLinFloat(colors["Agricultural"])) }
                 }}
                 value={intent && intent.Zone && intent.Zone.config.land_use}
                 onChange={newLandUse => {if(!drawing&&!busy)setIntent({ Zone: cbRustBrowser.new_zone_intent(newLandUse) })}}

@@ -55,7 +55,6 @@ body { font-size: 15px; color: var(--cb-ink); }
 #tools-root .toolbar button .cb-tool-label { font-weight: 500; }
 #tools-root .toolbar button:not(:has(.cb-tool-label))::after { font-weight: 500; }
 #tools-root #inspection:not(:has(.cb-tool-label))::after { content: "Inspect"; }
-#tools-root #planning:not(:has(.cb-tool-label))::after { content: "Plan"; }
 #tools-root #roads:not(:has(.cb-tool-label))::after { content: "Roads"; }
 #tools-root #zoning:not(:has(.cb-tool-label))::after { content: "Zones"; }
 #tools-root #undo:not(:has(.cb-tool-label))::after { content: "Undo"; }
@@ -186,6 +185,11 @@ summary:focus-visible { outline: 3px solid var(--cb-accent-hot); outline-offset:
 #windows-root .window.building .close-window { border: 0; background: #e4ecf1; color: #172534; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 20px; }
 
 /* Road catalog: previews depict lane configurations, not different surfaces. */
+/* A row of its own on top, so the buttons stay where they are while drawing. */
+#tools-root .cb-structure-status {
+  order: -11; flex: 0 0 100%; text-align: center; font-size: 12px; color: #8fe0d0;
+}
+#tools-root .cb-structure-status[data-valid="false"] { color: #ffab93; }
 #tools-root .cb-road-catalog {
   order: 1100; flex: 0 1 100%; min-width: 0; width: 100%; box-sizing: border-box;
   padding: 8px 0 0; border-top: 1px solid #40505e;
@@ -253,6 +257,35 @@ body,button,input,textarea,select,.ant-tabs,.ant-input,.ant-btn,.ant-select,.ant
 #tools-root #parking-tools .cb-bulldozer-row strong {color:#bceee1;}
 #tools-root #parking-tools .cb-bulldozer-row span {color:#e5edf1;}
 
+#tools-root #roundabout .button-icon { background-image:url('./src/planning_browser/roundabout-icon.svg'); }
+#tools-root #roundabout-tools { border-top-color:#416877;max-width:680px; }
+#tools-root #roundabout-tools .cb-bulldozer-row strong {color:#bceee1;}
+#tools-root #roundabout-tools .cb-bulldozer-row button:disabled {opacity:.42;cursor:not-allowed}
+#tools-root #roundabout-tools [data-valid=false] {color:#ffb9a8;}
+#tools-root #roundabout-tools .cb-bulldozer-row button {border-color:#4d7180;}
+#tools-root #roundabout-tools .cb-bulldozer-row button[aria-pressed=true] {border-color:#67d8bd;background:#26535a;}
+#tools-root #roundabout-tools .cb-bulldozer-row button:focus-visible {outline-color:#bceee1;}
+#tools-root #roundabout-tools .cb-bulldozer-row span {color:#e5edf1;}
+#tools-root #roundabout-tools .cb-bulldozer-hint {color:#bfd3da;}
+#tools-root #buses .button-icon { background-image:url('./src/planning_browser/bus-icon.svg'); }
+#tools-root #bus-tools { border-top-color:#416877;max-width:680px; }
+#tools-root #bus-tools .cb-bulldozer-row strong {color:#bceee1;}
+#tools-root #bus-tools .cb-bulldozer-row button:disabled {opacity:.42;cursor:not-allowed}
+#tools-root #bus-tools [data-valid=false] {color:#ffb9a8;}
+#tools-root #bus-tools .cb-bus-line { margin-top:5px; padding-left:7px; border-left:4px solid #fff; }
+#tools-root #bus-tools .cb-bus-line b { margin-right:10px; }
+#tools-root #bus-tools .cb-bus-lines { max-height:150px; overflow-y:auto; }
+
+#tools-root #buildings .button-icon { background-image:url('./src/planning_browser/buildings-icon.svg'); }
+#tools-root #plot-tools { border-top-color:#416877;max-width:680px; }
+#tools-root #plot-tools .cb-bulldozer-row strong {color:#bceee1;}
+#tools-root #plot-tools .cb-bulldozer-row button:disabled {opacity:.42;cursor:not-allowed}
+#tools-root #plot-tools [data-valid=false] {color:#ffb9a8;}
+#tools-root #plot-tools .cb-bulldozer-row i { width:14px; }
+#tools-root .cb-plot-list { max-height:min(190px,28vh); overflow-y:auto; margin:6px 0; display:grid; gap:5px; }
+#tools-root .cb-plot-list .cb-bulldozer-row span { margin:0; flex:0 0 92px; color:#cfe0e6; }
+#tools-root .cb-plot-list small { color:#aebfca; font-size:10px; }
+
 #tools-root #paths .button-icon { background-image:url('./src/planning_browser/paths-icon.svg'); }
 
 /* Optional native-reported traffic overview. No viewport-sampled totals. */
@@ -307,3 +340,17 @@ body,button,input,textarea,select,.ant-tabs,.ant-input,.ant-btn,.ant-select,.ant
 #alpha-build{position:absolute;right:22px;top:43px;font:700 10px var(--nacre-sans);letter-spacing:.065em;color:#233744;text-align:right;pointer-events:none;text-shadow:0 1px 3px #fff}
 #version{top:59px;font-size:12px;font-weight:600;right:22px}
 @media(max-width:600px){#logo{font-size:18px;right:12px;top:12px}#alpha-build{right:12px;top:34px;font-size:8px;letter-spacing:0}#version{right:12px;top:47px;font-size:10px}}
+
+/* Camera reset below the clock */
+#windows-root .sim-time #center-city { clear: both; display: block; width: 100%; margin-top: 24px; padding: 4px 8px; font-size: 11px; font-weight: 600; letter-spacing: 0; color: #dcebee; background: #2c414e; border: 1px solid #415361; border-radius: 7px; cursor: pointer; }
+#windows-root .sim-time #center-city:hover { background: #39535f; }
+#windows-root .zone-road-hint { position: absolute; top: 70px; left: 262px; max-width: 420px; padding: 10px 14px; font-size: 13px; line-height: 1.4; color: #fff3d6; background: #4a3a1cf2; border: 1px solid #ce902c; border-radius: 10px; }
+@media (max-width: 760px) { #windows-root .zone-road-hint { top: 208px; left: 16px; right: 16px; } }
+/* Low windows: one row of road options, so the catalog leaves more of the map visible */
+@media (max-height: 800px) and (min-width: 1001px) {
+  #tools-root .cb-road-catalog { display: flex; flex-wrap: wrap; column-gap: 26px; }
+  #tools-root .cb-road-catalog-header, #tools-root .cb-road-catalog-grid { flex: 1 0 100%; }
+  #tools-root .cb-road-catalog-header { margin: 0; }
+  #tools-root .cb-road-tools > .cb-road-catalog-hint, #tools-root .cb-road-surfaces > .cb-road-catalog-hint { display: none; }
+  #tools-root .cb-road-diagram { height: 34px; }
+}

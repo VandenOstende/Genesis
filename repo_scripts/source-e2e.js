@@ -95,7 +95,7 @@ async function run(){
         await page.waitForFunction(n=>{const p=window.cbReactApp.state.planning;return p.projects[p.currentProject].undoable_history.length===n},count);
         console.log('Real road history',count,'->',count-1,'->',count);
         await page.locator('#zoning').click();
-        for(const id of ['residential','commercial','industrial','agricultural','recreational','administrative']) assert.ok(await page.locator('#'+id).isVisible());
+        for(const id of ['residential','commercial','industrial','agricultural']) assert.ok(await page.locator('#'+id).isVisible());
         await page.locator('#residential').click();
         for(const [x,y] of [[720,460],[850,470],[870,590],[720,590],[720,590]]){await page.mouse.click(x,y);await delay(400);}
         await page.getByRole('button',{name:'Implement',exact:true}).click();

@@ -65,9 +65,9 @@ async function draw(points,options={}){
    const result=await page.evaluate(()=>{
      const api=window.cbRustBrowser;
      function test(pts){const intent=api.fit_ground_road({Road:api.new_road_intent(1,1)},pts);return !!intent&&api.road_shape_validation(intent,pts);}
-     return {curve:test([[0,0],[100,0],[140,50]]),cross:test([[-100,0],[0,0],[40,60],[-10,70],[-20,-20]])};
+     return {curve:test([[0,0],[100,0],[140,50]]),cross:test([[-250,0],[40,0],[80,40],[40,80],[0,40],[0,-250]]),alongside:test([[0,0],[100,0],[100,5],[0,5]])};
    });
-   assert.deepEqual(result,{curve:true,cross:false});console.log('Native smooth curve accepted / self-cross rejected',result);
+   assert.deepEqual(result,{curve:true,cross:true,alongside:false});console.log('Smooth curve and self-crossing accepted / overlap rejected',result);
  }
  // Repeated cursor movement crossing/reapproaching the existing straight
  // segment of the same in-progress curved road. Test cancel and redraw.

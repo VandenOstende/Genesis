@@ -8,7 +8,7 @@ extern crate ctrlc;
 
 const VERSION: &str = include_str!("../.version");
 // Storage layout changed: never open old mmap saves with the new actor schema.
-const SAVE_VERSION: &str = "genesis-save-schema-12-mobility-grade-separated";
+const SAVE_VERSION: &str = "genesis-save-schema-14-streets-and-transit";
 
 mod init;
 mod browser_ui_server;
@@ -37,8 +37,11 @@ fn main() {
 
     // Opt-in launcher protocol. EOF also stops a managed server cleanly if the
     // parent process disappears; ordinary console launches keep Ctrl-C behavior.
+    // "hold" pauses between two turns, when the files match a cleanly closed city, until "resume".
+    let hold = Arc::new(AtomicBool::new(false));
     if managed_stdin {
         let managed_running = running.clone();
+        let managed_hold = hold.clone();
         ::std::thread::spawn(move || {
             use std::io::{BufRead, stdin};
             let input = stdin();
@@ -48,6 +51,8 @@ fn main() {
                 match reader.read_line(&mut line) {
                     Ok(0) | Err(_) => break,
                     Ok(_) if line.trim() == "stop" => break,
+                    Ok(_) if line.trim() == "hold" => managed_hold.store(true, Ordering::SeqCst),
+                    Ok(_) if line.trim() == "resume" => managed_hold.store(false, Ordering::SeqCst),
                     Ok(_) => {}
                 }
             }
@@ -122,6 +127,15 @@ fn main() {
                 if let Some(should_skip) = maybe_should_skip {
                     skip_turns = should_skip.min(100);
                 }
+            }
+
+            if hold.load(Ordering::SeqCst) && !system.panic_happened {
+                println!("Simulation held.");
+                let held = std::time::Instant::now();
+                while hold.load(Ordering::SeqCst) && running.load(Ordering::SeqCst) && held.elapsed().as_secs() < 20 {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                println!("{}", if hold.swap(false, Ordering::SeqCst) { "Hold expired." } else { "Hold released." });
             }
 
             frame_counter.sleep_if_faster_than(120);

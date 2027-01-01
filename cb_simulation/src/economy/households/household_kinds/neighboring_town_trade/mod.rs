@@ -191,6 +191,7 @@ impl NeighboringTownTrade {
 }
 
 impl Household for NeighboringTownTrade {
+    fn can_use_parking(&self)->bool{false}
     fn core(&self) -> &HouseholdCore {
         &self.core
     }

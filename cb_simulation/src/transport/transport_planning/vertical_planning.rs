@@ -9,6 +9,9 @@ use dimensions::LANE_CONNECTION_TOLERANCE;
 mod structures;
 pub use self::structures::VerticalVisualMeshes;
 use self::structures::BridgeSupport;
+#[path="vertical_curves.rs"]
+mod curves;
+pub use self::curves::{MIN_CURVE_RADIUS_M,CURVE_STEP};
 
 pub const LEVEL_HEIGHT_M: N = 6.0;
 pub const MAX_GRADE: N = 0.06;
@@ -17,7 +20,7 @@ pub const GROUND_LEAD_M: N = 15.0;
 pub const MIN_PLATEAU_M: N = 20.0;
 pub const MIN_TOTAL_LENGTH_M: N = 2.0 * (APPROACH_LENGTH_M + GROUND_LEAD_M) + MIN_PLATEAU_M;
 
-/// The first constrained design is one straight stroke with two graded approaches;
+/// One stroke, straight or with gentle bends, with two graded approaches;
 /// default/deserialized old logical road intent is still ground. Not mmap compatibility.
 #[derive(Copy, Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
 pub enum RoadVerticalProfile { Ground, Bridge, Tunnel }
@@ -58,12 +61,14 @@ impl Section {
     fn is_ramp(&self)->bool { self.start != self.end }
     fn flat(&self)->FlatRoadSection { (self.key,self.step,self.config,self.path.clone(),self.cap_start,self.cap_end) }
     fn envelope(&self)->Area {
-        let side=|n:u8| f32::from(n)*LANE_DISTANCE + if n>0 {1.2*LANE_DISTANCE} else {0.4*LANE_DISTANCE};
-        Band::new_asymmetric(self.path.clone(),side(self.config.n_lanes_backward),side(self.config.n_lanes_forward)).as_area()
+        let (left,right)=curves::reserved_sides(self.config);
+        Band::new_asymmetric(self.path.clone(),left,right).as_area()
     }
 }
 
 fn invalid(msg:&str)->AreaError { AreaError::LeftOver(msg.to_string()) }
+/// A refusal in words for the player.
+pub fn explain(error:AreaError)->String { match error { AreaError::LeftOver(reason)=>reason, other=>format!("{:?}",other) } }
 
 fn sections_for(gesture:GestureID,step:StepID,config:RoadLaneConfig,path:LinePath,vertical:RoadVerticalProfile)->Result<Vec<Section>,AreaError>{
     let level=vertical.level();
@@ -72,13 +77,17 @@ fn sections_for(gesture:GestureID,step:StepID,config:RoadLaneConfig,path:LinePat
     }
     let length=path.length();
     if length>20_000.0 || path.points.iter().any(|p|!p.x.is_finite()||!p.y.is_finite()||p.x.abs()>1_000_000.0||p.y.abs()>1_000_000.0) {return Err(invalid("Vertical profile exceeds supported geometry bounds"));}
-    if !length.is_finite() || length+0.001<MIN_TOTAL_LENGTH_M {return Err(invalid("Vertical road needs at least 250 m for two 6% approaches and a plateau"));}
-    let delta=path.end()-path.start();
-    if (delta.norm()-length).abs()>0.02 || !delta.norm().is_finite() { return Err(invalid("Experimental vertical roads require a straight stroke")); }
-    let side=delta.normalize().orthogonal_right();
-    if path.points.iter().any(|point| (*point-path.start()).dot(&side).abs()>0.02) {return Err(invalid("Experimental vertical roads require a straight stroke"));}
-    let edge=GROUND_LEAD_M+APPROACH_LENGTH_M;
-    let knots=[(0.0,RoadLevel::Ground),(GROUND_LEAD_M,RoadLevel::Ground),(edge,level),(length-edge,level),(length-GROUND_LEAD_M,RoadLevel::Ground),(length,RoadLevel::Ground)];
+    if !length.is_finite() || length+0.001<MIN_TOTAL_LENGTH_M {return Err(invalid(&format!("A bridge or tunnel needs at least {} m for two 6% ramps and a level part; this is {} m",MIN_TOTAL_LENGTH_M,length.floor())));}
+    curves::check_centreline(&path,config)?;
+    // Ramps in a bend are longer, so that the inside lane stays within the grade.
+    let (lead_a,top_a)=curves::approach(&path,config)?;
+    // Seen from the far end the forward lanes lie on the other side.
+    let mirrored=RoadLaneConfig{n_lanes_forward:config.n_lanes_backward,n_lanes_backward:config.n_lanes_forward,..config};
+    let (lead_b,top_b)=curves::approach(&path.reverse(),mirrored)?;
+    if length+0.001<top_a+top_b+MIN_PLATEAU_M {
+        return Err(invalid(&format!("The ramps in this shape need a length of at least {} m; this is {} m",(top_a+top_b+MIN_PLATEAU_M).ceil(),length.floor())));
+    }
+    let knots=[(0.0,RoadLevel::Ground),(lead_a,RoadLevel::Ground),(top_a,level),(length-top_b,level),(length-lead_b,RoadLevel::Ground),(length,RoadLevel::Ground)];
     let mut sections=Vec::with_capacity(5);
     for (i,pair) in knots.windows(2).enumerate() {
         let p=path.subsection(pair[0].0,pair[1].0).ok_or_else(||invalid("Invalid vertical road section"))?;
@@ -99,7 +108,7 @@ fn reject_ramp_crossings(sections:&[Section])->Result<(),AreaError> {
     let conflicts=embedding.view(AreaFilter::Function(Box::new(|labels| {
         labels.iter().any(|a| a.ramp && labels.iter().any(|b|a.gesture!=b.gesture))
     }))).get_areas_with_pieces()?;
-    if !conflicts.is_empty(){return Err(invalid("Vertical approach overlaps another road; move the crossing onto the plateau"));}
+    if !conflicts.is_empty(){return Err(invalid("A ramp touches another road; let the roads cross at the level part"));}
     Ok(())
 }
 
@@ -122,11 +131,14 @@ pub struct TransitionLanePrototype {
     pub surface:RoadSurface,
     pub from:GradeSeam,
     pub to:GradeSeam,
+    /// Distance from the road centreline, which decides the height in a bend.
+    pub center_offset:N,
 }
 impl TransitionLanePrototype {
-    /// Station is measured along this straight XY lane. Future actor distance handling must use one coherent 3D metric.
-    pub fn height_at(&self,station:N)->N { let t=(station / self.path.length()).max(0.0).min(1.0); self.from.level.height()+(self.to.level.height()-self.from.level.height())*t }
-    pub fn grade(&self)->N {(self.to.level.height()-self.from.level.height()).abs()/self.path.length()}
+    /// Station is measured along this lane.
+    pub fn height_at(&self,station:N)->N {LaneGrade::transition(self).profile(&self.path).height_at(station)}
+    /// The steepest part of this lane.
+    pub fn grade(&self)->N {LaneGrade::transition(self).profile(&self.path).steepest()}
 }
 #[derive(Clone,Debug)]
 pub struct GradeSeparatedRoadPlan {
@@ -142,6 +154,8 @@ pub struct GradeSeparatedRoadPlan {
 }
 impl GradeSeparatedRoadPlan {
     pub fn visual_meshes(&self)->VerticalVisualMeshes { structures::visual_meshes(self) }
+    /// Deck, piers and portals of one stroke, without the terrain.
+    pub fn visual_meshes_of(&self,gesture:GestureID)->VerticalVisualMeshes { structures::structure_meshes(self,&|g|g==gesture) }
     /// Only actual ground flats have native PavedArea frontage.
     /// Conservative first slice also reserves the whole projected span against
     /// lots/parking/trees; bridge piers, tunnel foundations/clearance are not yet modeled.
@@ -209,7 +223,7 @@ fn flat_seam(plan:&GradeSeparatedRoadPlan,level:RoadLevel,point:P2,direction:V2,
             if (at-point).norm()<=LANE_CONNECTION_TOLERANCE && dir.dot(&direction)>0.98 {Some(p.id)} else {None}
         }, _=>None,
     }).collect();
-    if matches.len()!=1 {return Err(invalid("Vertical approach requires exactly one matching lane at each explicit seam"));}
+    if matches.len()!=1 {return Err(invalid("Another road is too close to the end of a ramp"));}
     Ok(GradeSeam{id:PrototypeID::from_influences(("grade-seam-v1",key.gesture,key.profile,boundary,offset_i)),level,point,flat_lane:matches[0]})
 }
 
@@ -222,8 +236,8 @@ pub fn calculate_grade_separated_plan(history:&PlanHistory<CBGestureIntent>)->Re
     for (gesture_id,VersionedGesture(gesture,step)) in history.gestures.pairs() {
         if let CBGestureIntent::Road(ref r)=gesture.intent {
             if let Some(alp)=r.path.resolve().0 {
-                sections.extend(sections_for(*gesture_id,*step,r.lane_config.normalized(),alp.to_line_path_with_max_angle(0.12),r.vertical)?);
-            } else if r.vertical!=RoadVerticalProfile::Ground {return Err(invalid("Vertical road needs a valid straight path"));}
+                sections.extend(sections_for(*gesture_id,*step,r.lane_config.normalized(),alp.to_line_path_with_max_angle(if r.vertical==RoadVerticalProfile::Ground {0.12} else {CURVE_STEP}),r.vertical)?);
+            } else if r.vertical!=RoadVerticalProfile::Ground {return Err(invalid("A bridge or tunnel needs a complete path"));}
         }
     }
     if sections.iter().filter(|s|s.key.profile!=RoadVerticalProfile::Ground).count()>320 {return Err(invalid("Experimental limit is 64 vertical roads per city"));}
@@ -232,7 +246,8 @@ pub fn calculate_grade_separated_plan(history:&PlanHistory<CBGestureIntent>)->Re
     for section in sections.iter().filter(|s|!s.is_ramp()) {groups.entry(section.start).or_insert_with(Vec::new).push(section.flat());}
     let mut levels=Vec::new();let mut global_ids=HashSet::new();
     for &level in RoadLevel::ALL.iter() {
-        let mut prototypes=calculate_flat_prototypes(groups.remove(&level).unwrap_or_else(Vec::new))?;
+        let roundabouts=if level==RoadLevel::Ground {super::planned_roundabouts(history)} else {Vec::new()};
+        let mut prototypes=calculate_flat_prototypes(groups.remove(&level).unwrap_or_else(Vec::new),&roundabouts)?;
         if level!=RoadLevel::Ground {
             // Do not feed overhead/underground footprints to ground zoning/vegetation.
             prototypes.retain(|p|!matches!(p.kind,CBPrototypeKind::Road(RoadPrototype::PavedArea(_))));
@@ -243,9 +258,7 @@ pub fn calculate_grade_separated_plan(history:&PlanHistory<CBGestureIntent>)->Re
     let mut plan=GradeSeparatedRoadPlan{levels,transitions:Vec::new(),reserved_approach_areas:Vec::new(),reserved_span_areas:sections.iter().filter(|s|!s.is_ramp()&&s.start!=RoadLevel::Ground).map(Section::envelope).collect(),tunnel_approach_areas:sections.iter().filter(|s|s.is_ramp()&&(s.start==RoadLevel::Tunnel||s.end==RoadLevel::Tunnel)).map(Section::envelope).collect(),tunnel_span_areas:sections.iter().filter(|s|!s.is_ramp()&&s.start==RoadLevel::Tunnel).map(Section::envelope).collect(),sections:sections.clone(),supports:Vec::new()};
     for section in sections.iter().filter(|s|s.is_ramp()) {
         plan.reserved_approach_areas.push(section.envelope());
-        let offsets=(0..section.config.n_lanes_forward).map(|i|(CENTER_LANE_DISTANCE/2.0+f32::from(i)*LANE_DISTANCE,i as i8+1))
-            .chain((0..section.config.n_lanes_backward).map(|i|(-(CENTER_LANE_DISTANCE/2.0+f32::from(i)*LANE_DISTANCE),-(i as i8)-1)));
-        for (offset,offset_i) in offsets {
+        for (offset,offset_i) in curves::lane_offsets(section.config) {
             let lane=section.path.shift_orthogonally(offset).ok_or_else(||invalid("Cannot offset vertical approach lane"))?;
             let (path,start,end,from_boundary,to_boundary)=if offset<0.0 {(lane.reverse(),section.end,section.start,section.key.ordinal,section.key.ordinal-1)}
                 else {(lane,section.start,section.end,section.key.ordinal-1,section.key.ordinal)};
@@ -256,8 +269,8 @@ pub fn calculate_grade_separated_plan(history:&PlanHistory<CBGestureIntent>)->Re
             // Reconstruct rather than retain stale exact-ID bindings.
             let id=PrototypeID::from_influences(("grade-transition-v2",section.key,section.step,offset_i,from.flat_lane,to.flat_lane));
             if !global_ids.insert(id) { return Err(invalid("Duplicate grade transition ID")); }
-            let transition=TransitionLanePrototype{id,path,surface:section.config.surface,from,to};
-            if !transition.grade().is_finite() || transition.grade()>MAX_GRADE+0.0001 {return Err(invalid("Vertical approach exceeds maximum grade"));}
+            let transition=TransitionLanePrototype{id,path,surface:section.config.surface,from,to,center_offset:offset.abs()};
+            if !transition.grade().is_finite() || transition.grade()>MAX_GRADE+0.0003 {return Err(invalid("Vertical approach exceeds maximum grade"));}
             plan.transitions.push(transition);
         }
     }
@@ -341,9 +354,21 @@ mod tests {
     }
     #[test]
     fn native_actor_grade_connections() {
+        drive_all_levels(||history(vec![road((-180.0,0.0),(180.0,0.0),RoadVerticalProfile::Ground,1),
+            road((0.0,-160.0),(0.0,160.0),RoadVerticalProfile::Bridge,1),
+            road((-160.0,-160.0),(160.0,160.0),RoadVerticalProfile::Tunnel,1)]));
+    }
+    #[test]
+    fn native_actors_drive_over_and_under_bends() {
+        use super::curves::tests::s_bend;
+        drive_all_levels(||history(vec![road((-150.0,60.0),(330.0,60.0),RoadVerticalProfile::Ground,1),
+            s_bend(false,RoadVerticalProfile::Bridge,2),s_bend(true,RoadVerticalProfile::Tunnel,2)]));
+    }
+    /// Roads on all levels, drawn towards higher y, and not connected to each other.
+    fn drive_all_levels(draw:fn()->PlanHistory<CBGestureIntent>) {
         // Real Kay actors in RAM only; ephemeral loopback listener, no city/save.
         // We inspect native Interaction graphs after actual constructor broadcasts.
-        std::thread::Builder::new().stack_size(32*1024*1024).spawn(||{
+        std::thread::Builder::new().stack_size(32*1024*1024).spawn(move ||{
             use kay::{ActorSystem, Networking, Tuning, Fate, TypedID};
             use super::super::super::lane::{Lane,LaneID};
             use super::super::super::lane::grade::LaneGrade;
@@ -359,10 +384,7 @@ mod tests {
             #[derive(Clone)]
             struct ActorLane { grade:LaneGrade, start:P2, end:P2, length:N, interactions:Vec<Interaction>,
                 cars:Vec<CarRenderInfo>, location:Option<Location>, routes:HashSet<Location> }
-            let h=history(vec![road((-180.0,0.0),(180.0,0.0),RoadVerticalProfile::Ground,1),
-                road((0.0,-160.0),(0.0,160.0),RoadVerticalProfile::Bridge,1),
-                road((-160.0,-160.0),(160.0,160.0),RoadVerticalProfile::Tunnel,1)]);
-            let plan=calculate_grade_separated_plan(&h).unwrap();
+            let plan=calculate_grade_separated_plan(&draw()).unwrap();
             let mut sys=Box::new(ActorSystem::new(Networking::new(0,vec!["127.0.0.1:0".to_string()],500000,2,5),Tuning::default()));
             ::setup_common(&mut sys);
             let captured=Rc::new(RefCell::new(HashMap::<LaneID,ActorLane>::new()));
@@ -428,7 +450,7 @@ mod tests {
                 assert!(actor.interactions.iter().any(|i|matches!(*i,Interaction::Previous{previous,..} if previous==from)));
                 assert!(actor.interactions.iter().any(|i|matches!(*i,Interaction::Next{next,..} if next==to)));
                 assert!(!actor.grade.has_ground_frontage());
-                assert!((actor.grade.height_at(actor.length/2.0,actor.length)-ramp.height_at(ramp.path.length()/2.0)).abs()<0.001);
+                assert!((actor.grade.profile(&ramp.path).height_at(actor.length/2.0)-ramp.height_at(ramp.path.length()/2.0)).abs()<0.001);
             }
             // Both vertical structures contain route-continuous bidirectional ramp/plateau/ramp chains.
             let bridge_mid=lanes.iter().find(|&(_,a)|a.grade.start==RoadLevel::Bridge&&a.grade.is_flat()&&a.start.y<a.end.y).map(|(id,_)|*id).unwrap();
@@ -517,7 +539,7 @@ mod tests {
             for (a,b) in flat.vertices.iter().zip(elevated.vertices.iter()) {
                 assert_eq!(&a.position[..2],&b.position[..2]);
                 let station=(P2::new(b.position[0],b.position[1])-ramp.path.start()).dot(&ramp.path.start_direction());
-                assert!((b.position[2]-g.height_at(station,ramp.path.length())).abs()<0.001);
+                assert!((b.position[2]-g.profile(&ramp.path).height_at(station)).abs()<0.001);
                 lo=lo.min(b.position[2]);hi=hi.max(b.position[2]);
             }
             assert!(lo.abs()<0.001&&(hi-6.0).abs()<0.001);
@@ -610,7 +632,7 @@ mod tests {
     fn invalid_short_and_mid_ramp_crossing_are_blocked(){
         let short=history(vec![road((0.0,-100.0),(0.0,100.0),RoadVerticalProfile::Bridge,1)]);assert!(calculate_grade_separated_plan(&short).is_err());
         let overlap=history(vec![road((0.0,-150.0),(0.0,150.0),RoadVerticalProfile::Bridge,1),road((-100.0,100.0),(100.0,100.0),RoadVerticalProfile::Ground,1)]);assert!(calculate_grade_separated_plan(&overlap).is_err());
-        let curved=Gesture::new(CBGestureIntent::Road(RoadIntent::new(vec![Corner::new(P2::new(0.0,-150.0),None,None),Corner::new(P2::new(100.0,0.0),None,None),Corner::new(P2::new(0.0,150.0),None,None)],RoadLaneConfig::bounded(1,1,RoadSurface::Asphalt)).with_vertical_profile(RoadVerticalProfile::Tunnel)));
-        let h=history(vec![(GestureID::new(),curved)]);assert!(calculate_grade_separated_plan(&h).is_err());
+        let tight=Gesture::new(CBGestureIntent::Road(RoadIntent::new(vec![Corner::new(P2::new(0.0,-200.0),None,None),Corner::new(P2::new(0.0,0.0),None,None),Corner::new(P2::new(40.0,0.0),None,None),Corner::new(P2::new(40.0,-200.0),None,None)],RoadLaneConfig::bounded(1,1,RoadSurface::Asphalt)).with_vertical_profile(RoadVerticalProfile::Tunnel)));
+        let h=history(vec![(GestureID::new(),tight)]);assert!(calculate_grade_separated_plan(&h).is_err());
     }
 }

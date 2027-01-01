@@ -157,7 +157,10 @@ impl LandUseUI for BrowserLandUseUI {
                     buildingMeshes: @{material_unsets},
                     buildingProps: @{prop_unsets}
                 }},
-                households: {buildingPositions: {"$unset": [@{Serde(id)}]}}
+                households: {
+                    buildingPositions: {"$unset": [@{Serde(id)}]},
+                    buildingShapes: {"$unset": [@{Serde(id)}]}
+                }
             }));
         }
     }
@@ -169,12 +172,17 @@ impl LandUseUI for BrowserLandUseUI {
         households: &CVec<HouseholdID>,
         _world: &mut World,
     ) {
+        let (name, placed) = match style {
+            BuildingStyle::Plotted(id) => (::land_use::buildings::plotted::design(id).map_or_else(|| "Placed building".to_owned(), |d| d.label()), true),
+            other => (format!("{:?}", other), false),
+        };
         js! { @(no_return)
             window.cbReactApp.boundSetState(oldState => update(oldState, {
                 households: {
                     inspectedBuildingState: {"$set": {
                         households: @{Serde(households)},
-                        style: @{Serde(style)},
+                        style: @{name},
+                        placed: @{placed},
                     }}
                 }
             }));

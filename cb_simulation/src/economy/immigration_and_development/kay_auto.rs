@@ -131,8 +131,8 @@ impl DevelopmentManagerID {
         id
     }
     
-    pub fn try_develop(self, building_style: BuildingStyle, world: &mut World) {
-        world.send(self.as_raw(), MSG_DevelopmentManager_try_develop(building_style));
+    pub fn try_develop(self, building_style: BuildingStyle, has_shop: bool, world: &mut World) {
+        world.send(self.as_raw(), MSG_DevelopmentManager_try_develop(building_style, has_shop));
     }
     
     pub fn on_suggested_lot(self, building_intent: BuildingIntent, based_on: PrototypeID, world: &mut World) {
@@ -143,7 +143,7 @@ impl DevelopmentManagerID {
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_DevelopmentManager_spawn(pub DevelopmentManagerID, pub TimeID, pub CBPlanManagerID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_DevelopmentManager_try_develop(pub BuildingStyle);
+struct MSG_DevelopmentManager_try_develop(pub BuildingStyle, pub bool);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_DevelopmentManager_on_suggested_lot(pub BuildingIntent, pub PrototypeID);
 
@@ -177,8 +177,8 @@ pub fn auto_setup(system: &mut ActorSystem) {
     );
     
     system.add_handler::<DevelopmentManager, _, _>(
-        |&MSG_DevelopmentManager_try_develop(building_style), instance, world| {
-            instance.try_develop(building_style, world); Fate::Live
+        |&MSG_DevelopmentManager_try_develop(building_style, has_shop), instance, world| {
+            instance.try_develop(building_style, has_shop, world); Fate::Live
         }, false
     );
     

@@ -38,6 +38,9 @@ pub use self::offers::{Offer, OfferIdx, OfferID};
 
 const N_TOP_PROBLEMS: usize = 5;
 const DECISION_PAUSE: Ticks = Ticks(200);
+/// Offers normally answer within a few ticks. An answer gets lost when the
+/// supplier or a road disappears in the meantime.
+const DECISION_TIMEOUT: usize = 1800;
 const UPDATE_EVERY_N_SECS: u32 = 4;
 
 // TODO: make kay_codegen figure this out on it's own
@@ -65,7 +68,7 @@ pub trait Household:
     fn decay(&mut self, dt: Duration, world: &mut World);
 
     fn household_name(&self) -> String;
-    fn can_use_parking(&self)->bool{false}
+    fn can_use_parking(&self)->bool{true}
     fn member_name(&self, member: MemberIdx) -> String;
 
     fn receive_deal(&mut self, deal: &Deal, member: MemberIdx, _: &mut World) {
@@ -264,7 +267,7 @@ pub trait Household:
                 }
             })
             .collect::<Vec<_>>();
-        resource_graveness.sort_by_key(|&(_r, i)| OrderedFloat(i));
+        resource_graveness.sort_by_key(|&(_r, i)| OrderedFloat(-i));
 
         resource_graveness.truncate(N_TOP_PROBLEMS);
         resource_graveness
@@ -363,9 +366,11 @@ pub trait Household:
                 core.decision_state
             {
                 {
-                    let entry = entries
-                        .get_mut(resource)
-                        .expect("Should have an entry for queried resource");
+                    let entry = match entries.get_mut(resource) {
+                        Some(entry) => entry,
+                        // Late answer to a decision that was given up.
+                        None => return,
+                    };
 
                     match *update {
                         ResultAspect::AddDeals(ref evaluated_deals) => {
@@ -484,7 +489,7 @@ pub trait Household:
                     *task = if let TaskState::IdleAt(location) = task.state {
                         Task {
                             goal: Some((best.deal.main_given(), best.offer)),
-                            duration: if best.active_route.0.is_some(){Duration(best.deal.duration.0.saturating_sub(best.travel_duration.0))}else{best.deal.duration},
+                            duration: if best.active_route.0.is_some()||best.bus.0.is_some(){Duration(best.deal.duration.0.saturating_sub(best.travel_duration.0))}else{best.deal.duration},
                             state: TaskState::GettingReadyAt(location),
                         }
                     } else {
@@ -543,7 +548,7 @@ pub trait Household:
                 member,
                 world,
             );
-            self.start_trip(member, instant, &best.active_route, world);
+            self.start_trip(member, instant, &best.active_route, &best.bus, world);
         } else {
             debug(
                 LOG_T,
@@ -565,16 +570,23 @@ pub trait Household:
         }
     }
 
-    fn start_trip(&mut self, member: MemberIdx, instant: Instant, active_route:&COption<::transport::active_routing::ActiveRoute>, world: &mut World) {
+    fn start_trip(&mut self, member: MemberIdx, instant: Instant, active_route:&COption<::transport::active_routing::ActiveRoute>, bus:&COption<::transport::transit::BusRide>, world: &mut World) {
         if let Task {
             goal: Some((resource, offer)),
             state: TaskState::GettingReadyAt(source),
             ..
         } = self.core().member_tasks[member.as_idx()]
         {
+            // At home one's own offers, such as a bed, are not a journey. They
+            // also work before the building is connected to a road.
+            let source = if offer.household == self.id_as() && source == self.site() {
+                offer.household.into()
+            } else {
+                source
+            };
             let trip = TripID::spawn_with_owner(
                 source,offer.household.into(),Some(self.id_as()),instant,
-                ::transport::trip_owner::TripOwner{household:self.id_as(),member},self.can_use_parking(),active_route.clone(),world,
+                ::transport::trip_owner::TripOwner{household:self.id_as(),member},self.can_use_parking(),active_route.clone(),bus.clone(),world,
             );
             // Record the exact native TripID before its asynchronous creation
             // acknowledgement so destruction cannot miss an in-flight owner.
@@ -648,6 +660,8 @@ pub trait Household:
 
             match result.fate {
                 TripFate::Success(_) => {}
+                // One's own offer stays known, it cannot be found on the market.
+                _ if matching_offer.household == id_as_household => {}
                 _ => {
                     used_offers.remove(matching_resource);
                     matching_offer.household.stopped_using(
@@ -769,6 +783,22 @@ pub trait Household:
     }
 
     fn on_tick(&mut self, current_instant: Instant, world: &mut World) {
+        let timed_out = match self.core().decision_state {
+            DecisionState::Choosing(member, started, ..)
+                if current_instant.ticks() > started.ticks() + DECISION_TIMEOUT => Some(member),
+            _ => None,
+        };
+        if let Some(member) = timed_out {
+            // Most likely the place where the member waits no longer exists, and
+            // nothing can be reached from there. Start again from home.
+            let home = Task::idle_at(self.site());
+            let task = &mut self.core_mut().member_tasks[member.as_idx()];
+            if let TaskState::IdleAt(_) = task.state {
+                *task = home;
+            }
+            self.core_mut().decision_state = DecisionState::None;
+            TimeID::local_first(world).wake_up_in(Ticks(0), self.id_as(), world);
+        }
         if (current_instant.ticks() + self.id().as_raw().instance_id as usize)
             % (UPDATE_EVERY_N_SECS * TICKS_PER_SIM_SECOND) as usize
             == 0
@@ -809,7 +839,7 @@ pub trait Household:
                     },
                     deal: offer.deal.clone(),
                     opening_hours: offer.opening_hours,
-                    active_route:COption(None),travel_duration:Duration(0),
+                    active_route:COption(None),bus:COption(None),travel_duration:Duration(0),
                 }]
                 .into(),
             };
@@ -909,6 +939,7 @@ pub trait Household:
     ) -> Fate {
         {
             let id_as_household = self.id_as();
+            let being_destroyed = self.core().being_destroyed;
             let offer = self.get_offer_mut(offer_idx);
             let users_before = offer.users.len();
 
@@ -916,7 +947,9 @@ pub trait Household:
                 o_user != user || o_using_member != using_member
             });
 
-            if offer.is_internal
+            // Whoever is leaving for good has already withdrawn its offers.
+            if !being_destroyed
+                && !offer.is_internal
                 && users_before >= offer.max_users as usize
                 && offer.users.len() < offer.max_users as usize
             {
@@ -1058,7 +1091,8 @@ impl HouseholdCore {
             eprintln!("DEMAND|household|{:?}|{}|{:?}", owner.as_raw(), n_members, initial_location.as_raw());
         }
 
-        for (idx, offer) in provided_offers.iter().enumerate() {
+        // Internal offers, such as one's own bed, are not for other households.
+        for (idx, offer) in provided_offers.iter().enumerate().filter(|(_, offer)| !offer.is_internal) {
             MarketID::local_first(world).register(
                 offer.deal.main_given(),
                 OfferID {

@@ -25,6 +25,7 @@ pub fn ideal_lot_shape(building_style: BuildingStyle) -> (N, N, N) {
         BuildingStyle::Mill => (20.0, 30.0, 0.5),
         BuildingStyle::Field => (50.0, 100.0, 0.1),
         BuildingStyle::NeighboringTownConnection => (5.0, 5.0, 0.1),
+        BuildingStyle::Plotted(id) => super::plotted::design(id).map_or((20.0, 20.0, 0.5), |d| (d.lot.0, d.lot.1, 0.5)),
     }
 }
 
@@ -81,7 +82,7 @@ impl BuildingGeometryCollector {
 }
 
 pub fn footprint_area(lot: &Lot, building_style: BuildingStyle, extra_padding: N) -> Area {
-    if let BuildingStyle::Field = building_style {
+    if let BuildingStyle::Field | BuildingStyle::Plotted(_) = building_style {
         lot.area.clone()
     } else {
         // TODO keep original building if lot changes
@@ -103,6 +104,9 @@ pub fn build_building(
     household_ids: &[::economy::households::HouseholdID],
     world: &mut World,
 ) -> Result<BuildingGeometry, String> {
+    if let BuildingStyle::Plotted(id) = building_style {
+        return Ok(BuildingGeometry { meshes: super::plotted::placed_meshes(id, lot)?, props: HashMap::new() });
+    }
     // TODO keep original building if lot changes
     let mut rng = seed(lot.original_lot_id);
 
@@ -356,6 +360,7 @@ pub fn build_building(
             .collect(),
             props: HashMap::new(),
         },
+        BuildingStyle::Plotted(_) => unreachable!("handled above"),
     })
 }
 

@@ -8,6 +8,7 @@ use cb_time::units::Instant;
 use transport::lane::LaneID;
 use super::{PreciseLocation, RoughLocationID, LocationRequester, LocationRequesterID, DistanceRequester, DistanceRequesterID, Link};
 use transport::trip_owner::TripOwner;
+use transport::transit::{BusRide,TransitID};
 use parking_occupancy::{ParkingDirectoryID,ParkingPlan,ParkingChoice};
 
 use itertools::Itertools;
@@ -33,7 +34,7 @@ pub struct Trip {
     pending_arrival:Option<(PreciseLocation,Instant)>,
 }
 #[derive(Copy,Clone,PartialEq,Eq)]
-enum ParkingPhase { Resolving, WaitingPlan, Quoting, Injecting, Driving, Arriving, Legacy, Active }
+enum ParkingPhase { Resolving, WaitingPlan, Quoting, Injecting, Driving, Arriving, Legacy, Active, Transit }
 
 #[derive(Copy, Clone)]
 pub struct TripResult {
@@ -94,7 +95,12 @@ impl Trip {
     /// Real household member travel: stationary before parking; active modes
     /// leave any owned/parked car untouched. Only eligible Family car fallback
     /// receives the parking owner, preserving all native reservation guards.
-    pub fn spawn_with_owner(id:TripID,rough_source:RoughLocationID,rough_destination:RoughLocationID,listener:Option<TripListenerID>,instant:Instant,owner:TripOwner,allow_parking:bool,route:&COption<ActiveRoute>,world:&mut World)->Self{
+    pub fn spawn_with_owner(id:TripID,rough_source:RoughLocationID,rough_destination:RoughLocationID,listener:Option<TripListenerID>,instant:Instant,owner:TripOwner,allow_parking:bool,route:&COption<ActiveRoute>,bus:&COption<BusRide>,world:&mut World)->Self{
+        if let (Some(ref ride),true)=(&bus.0,rough_source!=rough_destination){
+            if let Some(listener)=listener{listener.trip_created(id,world);}
+            TransitID::global_first(world).begin_ride(id,owner,ride.clone(),world);
+            return Trip{id,rough_source,rough_destination,listener,source:None,destination:None,owner:Some(owner),destination_position:None,requested_at:instant,parking_plan:None,phase:ParkingPhase::Transit,attempted_fallback:false,pending_arrival:None};
+        }
         if rough_source==rough_destination||route.0.as_ref().map_or(false,|r|r.distance<=0.0001){
             if let Some(listener)=listener{listener.trip_created(id,world);}
             if ::economy::demand_trace::enabled(){eprintln!("ACTIVE|stationary|{:?}|{:?}|{}",id.as_raw(),owner.household.as_raw(),owner.member.as_idx());}
@@ -106,6 +112,12 @@ impl Trip {
             ActiveMobilityID::global_first(world).begin_trip(id,owner,route.clone(),world);
             Trip{id,rough_source,rough_destination,listener,source:None,destination:None,owner:Some(owner),destination_position:None,requested_at:instant,parking_plan:None,phase:ParkingPhase::Active,attempted_fallback:false,pending_arrival:None}
         }else{Self::spawn(id,rough_source,rough_destination,listener,if allow_parking{Some(owner)}else{None},instant,world)}
+    }
+
+    /// A bus keeps one trip for as long as it is on the road. The bus lines put
+    /// it on a lane themselves.
+    pub fn spawn_bus(id:TripID,rough_source:RoughLocationID,listener:TripListenerID,instant:Instant,_:&mut World)->Self{
+        Trip{id,rough_source,rough_destination:rough_source,listener:Some(listener),source:None,destination:None,owner:None,destination_position:None,requested_at:instant,parking_plan:None,phase:ParkingPhase::Legacy,attempted_fallback:false,pending_arrival:None}
     }
 
     fn begin_when_resolved(&mut self,world:&mut World){
@@ -150,7 +162,7 @@ impl Trip {
     }
     fn inject_car(&mut self,source:PreciseLocation,destination:PreciseLocation,vehicle:Option<::parking_occupancy::VehicleID>,instant:Instant,world:&mut World){
         let source_as_lane: LaneLikeID = LaneLikeID::from_raw(source.link.as_raw());
-        source_as_lane.add_car(LaneCar {trip:self.id,vehicle,
+        source_as_lane.add_car(LaneCar {trip:self.id,vehicle,bus:None,
             as_obstacle:Obstacle{position:OrderedFloat(source.offset),velocity:0.0,max_velocity:8.0},
             acceleration:0.0,destination,next_hop_interaction:None},None,instant,world);
     }
@@ -195,7 +207,7 @@ impl Trip {
         if self.owner!=Some(owner){return Fate::Live;}
         self.listener=None;
         if ::economy::demand_trace::enabled(){eprintln!("MOBILITY|retire-owner|{:?}|{:?}|{}|{}",self.id.as_raw(),owner.household.as_raw(),owner.member.as_idx(),self.phase==ParkingPhase::Active);}
-        if self.phase!=ParkingPhase::Active{
+        if self.phase!=ParkingPhase::Active&&self.phase!=ParkingPhase::Transit{
             LaneID::global_broadcast(world).cancel_owned_trip(self.id,world);
             ::transport::lane::SwitchLaneID::global_broadcast(world).cancel_owned_trip(self.id,world);
         }
@@ -205,6 +217,11 @@ impl Trip {
     pub fn finish(&mut self, mut result: TripResult, world: &mut World) -> Fate {
         if self.phase==ParkingPhase::Active{
             ActiveMobilityID::global_first(world).cancel_trip(self.id,world);
+            return self.complete(result,world);
+        }
+        if self.phase==ParkingPhase::Transit{
+            TransitID::global_first(world).cancel_rider(self.id,world);
+            match result.fate{TripFate::Success(_)=>{},_=>if result.location_now.is_none(){result.location_now=Some(self.rough_source);}}
             return self.complete(result,world);
         }
         if self.owner.is_some(){

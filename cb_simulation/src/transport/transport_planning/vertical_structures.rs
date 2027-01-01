@@ -13,9 +13,10 @@ const PIER_HALF:N=0.9;
 const MAX_SUPPORT_GAP:N=55.0;
 
 #[derive(Clone,Debug)]
-pub(super) struct BridgeSupport { pub area:Area, point:P2, forward:V2, top:N }
+pub(super) struct BridgeSupport { gesture:GestureID, pub area:Area, point:P2, forward:V2, top:N }
 
-pub struct VerticalVisualMeshes { pub terrain:Mesh, pub bridge:Mesh, pub portals:Mesh }
+/// Bridges and portals in several meshes, because one mesh has at most 65536 vertices.
+pub struct VerticalVisualMeshes { pub terrain:Mesh, pub bridge:Vec<Mesh>, pub portals:Vec<Mesh> }
 
 fn rectangle(center:P2,forward:V2,left:N,right:N,back:N,front:N)->ClosedLinePath {
     let side=forward.orthogonal_right();
@@ -52,7 +53,7 @@ pub(super) fn plan_supports(plan:&GradeSeparatedRoadPlan)->Result<Vec<BridgeSupp
             // physically coincident instead of duplicate columns.
             let mut already=false;
             for other in &supports {if ::parking::overlaps(&area,&other.area)?{already=true;break;}}
-            if !already{supports.push(BridgeSupport{area,point,forward,top});}
+            if !already{supports.push(BridgeSupport{gesture:s.key.gesture,area,point,forward,top});}
             if station-last>MAX_SUPPORT_GAP {return Err(invalid("Bridge has no safe support positions clear of ground roads/tunnels"));}
             last=station;
         }
@@ -68,26 +69,53 @@ fn prism(a:P2,b:P2,forward:V2,left:N,right:N,at:N,ab:N,bt:N,bb:N)->Mesh {
     for i in 0..8{let q=p[i%4];vertices.push(Vertex{position:[q.x,q.y,h[i]]});}
     Mesh::new(vertices,vec![0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7])
 }
+/// A solid along a road section: `across` lists the offsets of the top edges from
+/// left to right, `top` and `bottom` give the heights at a centreline station.
+fn sweep(path:&LinePath,across:&[N],top:&dyn Fn(N)->N,bottom:&dyn Fn(N)->N)->Mesh{
+    let k=across.len();let row=k+2;
+    let mut vertices=Vec::new();let mut indices=Vec::new();
+    for ((p,v),&station) in path.points.iter().zip(path.shift_orthogonally_vectors()).zip(path.distances.iter()){
+        let mut add=|offset:N,z:N|{let q=*p+offset*v.0;vertices.push(Vertex{position:[q.x,q.y,z]});};
+        add(across[0],bottom(station));add(across[k-1],bottom(station));
+        for &offset in across {add(offset,top(station));}
+    }
+    let rows=path.points.len();
+    {
+        let mut quad=|a:usize,b:usize,c:usize,d:usize|for &i in &[a,b,c,a,c,d]{indices.push(i as u16);};
+        for i in 0..rows-1{
+            let (a,b)=(i*row,(i+1)*row);
+            for j in 2..row-1 {quad(a+j,a+j+1,b+j+1,b+j);}
+            quad(a+1,a,b,b+1);
+            quad(a+1,b+1,b+row-1,a+row-1);
+            quad(b,a,a+2,b+2);
+        }
+    }
+    let z=(rows-1)*row;
+    for j in 1..row-1 {
+        // Close both ends; the first triangle of each fan holds the bottom edge.
+        let (p,q)=if j==1 {(1,row-1)}else{(j+1,j)};
+        for &i in &[0,p,q,z,z+q,z+p]{indices.push(i as u16);}
+    }
+    Mesh::new(vertices,indices)
+}
 fn deck(s:&Section)->Mesh{
-    let (l,r)=widths(s);let a=s.path.start();let b=s.path.end();let f=s.path.start_direction();
-    let za=s.start.height();let zb=s.end.height();
-    prism(a,b,f,l,r,za-0.03,za-DECK_DEPTH,zb-0.03,zb-DECK_DEPTH)
+    let (l,r)=widths(s);
+    // Narrow strips keep the sloping deck of a bend level with its lanes.
+    let strips=if s.is_ramp() {((l+r)/4.0).ceil().max(1.0) as usize}else{1};
+    let across:Vec<N>=(0..=strips).map(|i|-l+(l+r)*i as N/strips as N).collect();
+    sweep(&s.path,&across,&|t|height(s,t)-0.03,&|t|height(s,t)-DECK_DEPTH)
 }
 fn support_mesh(p:&BridgeSupport)->Mesh{
     prism(p.point-p.forward*PIER_HALF,p.point+p.forward*PIER_HALF,p.forward,PIER_HALF,PIER_HALF,p.top,0.0,p.top,0.0)
 }
 fn portal_walls(s:&Section)->Mesh{
     let (l,r)=widths(s);
-    let forward=s.path.start_direction();
-    let side=forward.orthogonal_right();
-    let a=s.path.start();let b=s.path.end();
-    let za=s.start.height();let zb=s.end.height();
-    let wall=0.24;
-    let mut mesh=prism(a-side*(l+wall),b-side*(l+wall),forward,wall,wall,0.02,za-0.2,0.02,zb-0.2);
-    mesh+=prism(a+side*(r+wall),b+side*(r+wall),forward,wall,wall,0.02,za-0.2,0.02,zb-0.2);
+    let wall=0.48;
+    let mut mesh=sweep(&s.path,&[-l-wall,-l],&|_|0.02,&|t|height(s,t)-0.2);
+    mesh+=sweep(&s.path,&[r,r+wall],&|_|0.02,&|t|height(s,t)-0.2);
     // Actual portal opening at the deep ramp end. The lintel never crosses
     // vehicle clearance: road -6m, opening top -0.5m.
-    let deep=if s.start==RoadLevel::Tunnel {a}else{b};
+    let (deep,forward)=if s.start==RoadLevel::Tunnel {(s.path.start(),s.path.start_direction())}else{(s.path.end(),s.path.end_direction())};
     let outward=if s.start==RoadLevel::Tunnel {-forward}else{forward};
     let x=deep-outward*0.25;let y=deep+outward*0.25;
     mesh+=prism(x,y,forward,l+0.5,r+0.5,0.1,-0.5,0.1,-0.5);
@@ -116,9 +144,13 @@ fn terrain(plan:&GradeSeparatedRoadPlan)->Mesh{
     mesh
 }
 pub(super) fn visual_meshes(plan:&GradeSeparatedRoadPlan)->VerticalVisualMeshes{
-    let bridge:Mesh=plan.sections.iter().filter(|s|bridge(s)).map(deck).chain(plan.supports.iter().map(support_mesh)).sum();
-    let portals:Mesh=plan.sections.iter().filter(|s|tunnel(s)&&s.is_ramp()).map(portal_walls).sum();
-    VerticalVisualMeshes{terrain:terrain(plan),bridge,portals}
+    VerticalVisualMeshes{terrain:terrain(plan),..structure_meshes(plan,&|_|true)}
+}
+pub(super) fn structure_meshes(plan:&GradeSeparatedRoadPlan,shown:&dyn Fn(GestureID)->bool)->VerticalVisualMeshes{
+    let bridge=plan.sections.iter().filter(|s|bridge(s)&&shown(s.key.gesture)).map(deck)
+        .chain(plan.supports.iter().filter(|p|shown(p.gesture)).collect::<Vec<_>>().chunks(4000).map(|group|group.iter().map(|p|support_mesh(p)).sum())).collect();
+    let portals=plan.sections.iter().filter(|s|tunnel(s)&&s.is_ramp()&&shown(s.key.gesture)).map(portal_walls).collect();
+    VerticalVisualMeshes{terrain:Mesh::empty(),bridge,portals}
 }
 
 #[cfg(test)]
@@ -142,9 +174,9 @@ mod tests{
                 assert!(!::parking::overlaps(&support.area,ground).unwrap());
             }
         }
-        let v=p.visual_meshes();assert!(!v.bridge.vertices.is_empty()&&!v.portals.vertices.is_empty()&&!v.terrain.vertices.is_empty());
-        assert!(v.bridge.vertices.iter().any(|x|x.position[2]<0.1));assert!(v.bridge.vertices.iter().any(|x|x.position[2]>5.4));
-        assert!(v.portals.vertices.iter().any(|x|x.position[2]< -5.8));assert!(v.portals.vertices.iter().any(|x|x.position[2]>0.0));
+        let v=p.visual_meshes();assert!(!v.bridge.is_empty()&&!v.portals.is_empty()&&!v.terrain.vertices.is_empty());
+        assert!(v.bridge.iter().flat_map(|m|m.vertices.iter()).any(|x|x.position[2]<0.1));assert!(v.bridge.iter().flat_map(|m|m.vertices.iter()).any(|x|x.position[2]>5.4));
+        assert!(v.portals.iter().flat_map(|m|m.vertices.iter()).any(|x|x.position[2]< -5.8));assert!(v.portals.iter().flat_map(|m|m.vertices.iter()).any(|x|x.position[2]>0.0));
         assert!(covered(&v.terrain,P2::new(0.0,0.0)),"actual tunnel plateau is occluded by flat terrain");
         for s in p.sections.iter().filter(|s|tunnel(s)&&s.is_ramp()){
             let middle=s.path.along(s.path.length()/2.0);assert!(!covered(&v.terrain,middle),"actual portal approach has geometry hole");

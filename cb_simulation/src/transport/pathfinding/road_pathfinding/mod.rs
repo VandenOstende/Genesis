@@ -8,7 +8,8 @@ use super::trip::{TripResult, TripFate};
 
 impl Link for Lane {
     fn on_native_location_changed(&self,world:&mut World){
-        if self.construction.grade.has_ground_frontage()&&!self.connectivity.on_intersection{::parking_occupancy::ParkingDirectoryID::local_first(world).update_lane_location(self.id,self.pathfinding.location,world);}
+        if self.construction.grade.has_ground_frontage()&&!self.connectivity.on_intersection{::parking_occupancy::ParkingDirectoryID::local_first(world).update_lane_location(self.id,self.pathfinding.location,world);
+            ::transport::transit::TransitID::local_first(world).update_lane_location(self.id,self.pathfinding.location,world);}
     }
     fn core(&self) -> &PathfindingCore {
         &self.pathfinding
@@ -99,6 +100,8 @@ impl Link for Lane {
         let self_as_rough_location = self.id_as();
 
         self.microtraffic.cars.retain(|car| {
+            // A bus at its stop gets a new destination when it leaves.
+            if car.bus.map_or(false, |bus| bus.stopped) { return true; }
             let car_was_going_there = if forgotten_route.is_landmark() {
                 car.destination.landmark == forgotten_route.landmark
             } else {
@@ -118,6 +121,26 @@ impl Link for Lane {
                 true
             }
         });
+    }
+}
+
+impl Lane {
+    /// To be called after connections were removed.
+    pub(crate) fn drop_disconnected_landmark(&mut self, world: &mut World) {
+        let lost = self.pathfinding.learned_landmark_from.map_or(false, |parent| {
+            !self.predecessors().iter().any(|connection| connection.link == parent)
+        });
+        if lost {
+            self.lose_landmark(world);
+        }
+    }
+
+    /// A road leaving a roundabout has a single predecessor, so it would never
+    /// become a landmark like the roads leaving an ordinary junction.
+    pub fn seed_landmark_after_roundabout(&mut self, world: &mut World) {
+        if self.pathfinding.location.is_none() && self.can_be_landmark() {
+            self.become_landmark(world);
+        }
     }
 }
 

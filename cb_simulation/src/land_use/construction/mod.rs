@@ -27,8 +27,9 @@ impl LotPrototype {
 
     pub fn morphable_from(&self, other: &LotPrototype) -> bool {
         // TODO: improve this
+        // A building keeps its style for life, so another one needs a new building.
         (self.occupancy != LotOccupancy::Vacant)
-            && (other.occupancy != LotOccupancy::Vacant)
+            && (other.occupancy == self.occupancy)
             && other.lot.area.contains(self.lot.center_point())
     }
 }

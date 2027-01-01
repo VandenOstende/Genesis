@@ -8,7 +8,7 @@ function snapRoadPoint(api,roads,point,excludedGesture=null,maxDistance=8){const
 // Local tangents prevent recursive arc inference from pointing backwards.
 function fitRoadDirections(intent,api){
  const road=intent?.Road,corners=road?.path?.corners;
- if(!Array.isArray(corners)||corners.length<2||road.vertical&&road.vertical!=='Ground')return intent;
+ if(!Array.isArray(corners)||corners.length<2)return intent;
  const pts=corners.map(c=>xy(c.position));
  if(pts.some(p=>!finite(p)))return intent;
  if(api && typeof api.fit_ground_road==="function")return api.fit_ground_road(intent,pts)||null;

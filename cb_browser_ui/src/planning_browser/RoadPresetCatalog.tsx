@@ -44,7 +44,7 @@ export function RoadPresetCatalog({ intent, drawing, onSelect, onSurface, onVert
                 <strong>ROAD CATALOG</strong><span>{surface} &middot; {vertical}</span>
             </div>
             <span className="cb-road-catalog-hint" aria-live="polite">
-                {drawing ? 'Double-click to finish this road.' : roadEdit ? 'Click the centreline to edit; invalid grades are rejected.' : vertical==='Ground'?'Draw a new road. Endpoints snap to surface streets.':'Draw straight, at least 250 m; 6% approaches. No projected snapping.'}
+                {drawing ? 'Double-click to finish this road.' : roadEdit ? 'Click the centreline to edit; invalid grades are rejected.' : vertical==='Ground'?'Draw a new road. Endpoints snap to surface streets.':'Draw at least 250 m, straight or with gentle bends. Ramps rise 6%.'}
             </span>
         </div>
         <div className="cb-road-tools" role="group" aria-label="Road tools">
@@ -69,7 +69,7 @@ export function RoadPresetCatalog({ intent, drawing, onSelect, onSurface, onVert
                 {p==="Ground"?"Surface":p==="Bridge"?"Bridge +6 m":"Tunnel -6 m"}
             </button>)}
             <button type="button" id="road-tunnel-cutaway" aria-pressed={cutaway} onClick={()=>onCutaway(!cutaway)}>{cutaway?"Cutaway ON":"Show tunnel cutaway"}</button>
-            <span className="cb-road-catalog-hint">Experimental: straight spans at least 250 m, 6% ramps; invalid overlaps refused.</span>
+            <span className="cb-road-catalog-hint">At least 250 m, bends from 60 m radius, 6% ramps. Cross other roads at the level part.</span>
         </div>}
         <div className="cb-road-catalog-grid">
             {ROAD_PRESETS.map(preset => <button

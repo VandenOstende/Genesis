@@ -25,7 +25,7 @@ function demolitionPlan(master, project) {
     }
     return { current, pending };
 }
-const KINDS = ['Road', 'Zone', 'Building', 'Parking', 'ActivePath'];
+const KINDS = ['Road', 'Roundabout', 'Zone', 'Building', 'Parking', 'ActivePath'];
 function candidates(current, kind, geometry) {
     if (!KINDS.includes(kind)) return [];
     return Array.from(current.entries()).filter(([, i])=>i && i[kind]).map(([id,intent])=>({id, intent, area:geometry(intent)})).filter(c=>c.area);

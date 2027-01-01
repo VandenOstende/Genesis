@@ -5,10 +5,11 @@ use ordered_float::OrderedFloat;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use super::active_path::{ActivePathPrototype, ActiveTravel};
+use super::crossings::Crossing;
 use cb_planning::GestureID;
 
 const EPS: f32=0.0001;
-const ROAD_CLEARANCE: f32=0.35;
+pub(super) const ROAD_CLEARANCE: f32=0.35;
 const JOIN_EPS: f32=0.15;
 
 #[derive(Compact, Clone, Debug, Serialize, Deserialize)]
@@ -33,12 +34,12 @@ impl ActiveRoute {
     }
 }
 fn norm(x:f32,y:f32)->f32{(x*x+y*y).sqrt()}
-fn distance(a:P2,b:P2)->f32 {let d=b-a;norm(d.x,d.y)}
-fn cross(ax:f32,ay:f32,bx:f32,by:f32)->f32{ax*by-ay*bx}
+pub(super) fn distance(a:P2,b:P2)->f32 {let d=b-a;norm(d.x,d.y)}
+pub(super) fn cross(ax:f32,ay:f32,bx:f32,by:f32)->f32{ax*by-ay*bx}
 fn position_valid(p:P2)->bool{p.x.is_finite()&&p.y.is_finite()&&p.x.abs()<=1_000_000.0&&p.y.abs()<=1_000_000.0}
-fn projection(p:P2,a:P2,b:P2)->(P2,f32){let v=b-a;let n=v.x*v.x+v.y*v.y;if n<EPS*EPS{return(a,0.0);}let d=p-a;let t=((d.x*v.x+d.y*v.y)/n).max(0.0).min(1.0);(a+v*t,t)}
+pub(super) fn projection(p:P2,a:P2,b:P2)->(P2,f32){let v=b-a;let n=v.x*v.x+v.y*v.y;if n<EPS*EPS{return(a,0.0);}let d=p-a;let t=((d.x*v.x+d.y*v.y)/n).max(0.0).min(1.0);(a+v*t,t)}
 /// All parametric intersections along a-b, including collinear touches.
-fn crossings(a:P2,b:P2,c:P2,d:P2)->Vec<f32>{
+pub(super) fn crossings(a:P2,b:P2,c:P2,d:P2)->Vec<f32>{
     let v=b-a;let w=d-c;let q=c-a;let den=cross(v.x,v.y,w.x,w.y);
     if den.abs()>EPS {let t=cross(q.x,q.y,w.x,w.y)/den;let u=cross(q.x,q.y,v.x,v.y)/den;
         if t>=-EPS&&t<=1.0+EPS&&u>=-EPS&&u<=1.0+EPS{return vec![t.max(0.0).min(1.0)];}return vec![];}
@@ -47,17 +48,17 @@ fn crossings(a:P2,b:P2,c:P2,d:P2)->Vec<f32>{
     let r=d-a;let t=(q.x*v.x+q.y*v.y)/n;let u=(r.x*v.x+r.y*v.y)/n;let low=t.min(u).max(0.0);let high=t.max(u).min(1.0);
     if low<=high+EPS{vec![low,high]}else{vec![]}
 }
-fn boundary_segments<'a>(area:&'a Area)->impl Iterator<Item=(P2,P2)>+'a{area.primitives.iter().flat_map(|p|p.boundary.path().points.windows(2).map(|w|(w[0],w[1])))}
-/// Touching the roadway boundary is intentionally blocked until an actual
-/// crossing reservation/yield solver exists. Never infer safety from colour.
+pub(super) fn boundary_segments<'a>(area:&'a Area)->impl Iterator<Item=(P2,P2)>+'a{area.primitives.iter().flat_map(|p|p.boundary.path().points.windows(2).map(|w|(w[0],w[1])))}
+/// Touching the roadway is blocked everywhere except along a real crossing,
+/// where cars wait for people. Never infer safety from colour.
 fn clear(a:P2,b:P2,blockers:&[Area])->bool {
     blockers.iter().all(|area| !area.contains(a)&&!area.contains(b)&&!area.contains(a+(b-a)*0.5)&&boundary_segments(area).all(|(c,d)|crossings(a,b,c,d).is_empty()))
 }
-struct Polyline<'a>{id:GestureID,path:&'a LinePath,offsets:Vec<f32>,nodes:Vec<usize>}
+pub(super) struct Polyline<'a>{id:GestureID,pub(super) path:&'a LinePath,pub(super) offsets:Vec<f32>,nodes:Vec<usize>}
 impl<'a> Polyline<'a>{
-    fn new(p:&'a ActivePathPrototype)->Self{let mut offsets=vec![0.0];for w in p.path.points.windows(2){offsets.push(offsets.last().unwrap()+distance(w[0],w[1]));}Self{id:p.gesture,path:&p.path,offsets,nodes:vec![]}}
-    fn nearest(&self,p:P2)->(f32,P2,f32){let mut best=(0.0,self.path.points[0],distance(p,self.path.points[0]));for (i,w) in self.path.points.windows(2).enumerate(){let(q,t)=projection(p,w[0],w[1]);let d=distance(p,q);if d<best.2-EPS{best=(self.offsets[i]+t*(self.offsets[i+1]-self.offsets[i]),q,d);}}best}
-    fn point(&self,offset:f32)->P2{let length=*self.offsets.last().unwrap();let at=offset.max(0.0).min(length);for(i,w)in self.offsets.windows(2).enumerate(){if at<=w[1]+EPS{let len=w[1]-w[0];return if len<EPS{self.path.points[i]}else{self.path.points[i]+(self.path.points[i+1]-self.path.points[i])*((at-w[0])/len).max(0.0).min(1.0)};}}*self.path.points.last().unwrap()}
+    pub(super) fn new(p:&'a ActivePathPrototype)->Self{let mut offsets=vec![0.0];for w in p.path.points.windows(2){offsets.push(offsets.last().unwrap()+distance(w[0],w[1]));}Self{id:p.gesture,path:&p.path,offsets,nodes:vec![]}}
+    pub(super) fn nearest(&self,p:P2)->(f32,P2,f32){let mut best=(0.0,self.path.points[0],distance(p,self.path.points[0]));for (i,w) in self.path.points.windows(2).enumerate(){let(q,t)=projection(p,w[0],w[1]);let d=distance(p,q);if d<best.2-EPS{best=(self.offsets[i]+t*(self.offsets[i+1]-self.offsets[i]),q,d);}}best}
+    pub(super) fn point(&self,offset:f32)->P2{let length=*self.offsets.last().unwrap();let at=offset.max(0.0).min(length);for(i,w)in self.offsets.windows(2).enumerate(){if at<=w[1]+EPS{let len=w[1]-w[0];return if len<EPS{self.path.points[i]}else{self.path.points[i]+(self.path.points[i+1]-self.path.points[i])*((at-w[0])/len).max(0.0).min(1.0)};}}*self.path.points.last().unwrap()}
 }
 #[derive(Clone)]
 struct Edge{to:usize,length:f32}
@@ -68,9 +69,9 @@ fn event_at(events:&[f32],offset:f32)->Option<usize>{events.iter().position(|v|(
 /// physical access points. Access edges can only be short and unobstructed.
 /// Both directions are permitted on active paths; motor lanes never participate.
 pub fn plan_route(paths:&[ActivePathPrototype],blockers:&[Area],source:P2,destination:P2,mode:ActiveTravel,max_access:f32)->Option<ActiveRoute>{
-    plan_route_impl(paths,blockers,source,destination,mode,max_access,false)
+    plan_route_impl(paths,blockers,&[],source,destination,mode,max_access,false)
 }
-fn plan_route_impl(paths:&[ActivePathPrototype],blockers:&[Area],source:P2,destination:P2,mode:ActiveTravel,max_access:f32,frontage_only:bool)->Option<ActiveRoute>{
+fn plan_route_impl(paths:&[ActivePathPrototype],blockers:&[Area],over_roads:&[Crossing],source:P2,destination:P2,mode:ActiveTravel,max_access:f32,frontage_only:bool)->Option<ActiveRoute>{
     if distance(source,destination)<EPS||!position_valid(source)||!position_valid(destination)||!max_access.is_finite()||max_access<0.0||max_access>30.0{return None;}
     let mut eligible:Vec<_>=paths.iter().filter(|p|mode.accepts(p.kind)).collect();eligible.sort_by_key(|p|p.gesture.0.to_string());
     let mut lines:Vec<_>=eligible.iter().map(|p|Polyline::new(p)).collect();
@@ -83,6 +84,7 @@ fn plan_route_impl(paths:&[ActivePathPrototype],blockers:&[Area],source:P2,desti
             }
         }
         for(end,p)in [(0,source),(1,destination)].iter().cloned(){let(off,q,d)=lines[i].nearest(p);let limit=if frontage_only{max_access.min(eligible[i].kind.width()*0.5+0.20)}else{max_access};if d<=limit+EPS&&clear(p,q,blockers){events[i].push(off);accesses.push((end,i,off));}}
+        for c in over_roads.iter().filter(|c|c.gesture==lines[i].id){events[i].extend([c.from,c.to].iter().cloned());}
         // Split at exact road boundaries and a small setback, allowing safe
         // same-side portions of a long path to remain usable.
         for (k,w) in lines[i].path.points.windows(2).enumerate(){let len=lines[i].offsets[k+1]-lines[i].offsets[k];for area in blockers{for(c,d)in boundary_segments(area){for t in crossings(w[0],w[1],c,d){let o=lines[i].offsets[k]+len*t;let max=*lines[i].offsets.last().unwrap();events[i].extend([o,(o-ROAD_CLEARANCE).max(0.0),(o+ROAD_CLEARANCE).min(max)].iter().cloned());}}}}
@@ -90,7 +92,7 @@ fn plan_route_impl(paths:&[ActivePathPrototype],blockers:&[Area],source:P2,desti
     let mut points=vec![source,destination];
     for (i,event) in events.iter_mut().enumerate(){event.sort_by_key(|x|OrderedFloat(*x));event.dedup_by(|a,b|(*a-*b).abs()<EPS);for &o in event.iter(){lines[i].nodes.push(points.len());points.push(lines[i].point(o));}}
     let mut edges=vec![Vec::<Edge>::new();points.len()];
-    for line in &lines{for pair in line.nodes.windows(2){if clear(points[pair[0]],points[pair[1]],blockers){add_edge(&mut edges,&points,pair[0],pair[1]);}}}
+    for (line,event) in lines.iter().zip(&events){for (pair,at) in line.nodes.windows(2).zip(event.windows(2)){if clear(points[pair[0]],points[pair[1]],blockers)||over_roads.iter().any(|c|c.gesture==line.id&&c.contains(at[0])&&c.contains(at[1])){add_edge(&mut edges,&points,pair[0],pair[1]);}}}
     for(i,a,j,b)in joins{let a=lines[i].nodes[event_at(&events[i],a)?];let b=lines[j].nodes[event_at(&events[j],b)?];add_edge(&mut edges,&points,a,b);}
     for(end,i,o)in accesses{let target=lines[i].nodes[event_at(&events[i],o)?];add_edge(&mut edges,&points,end,target);}
     let mut best=vec![f32::INFINITY;points.len()];let mut prev=vec![None;points.len()];let mut queue=BinaryHeap::new();best[0]=0.0;queue.push(Reverse((OrderedFloat(0.0),0usize)));
@@ -132,27 +134,39 @@ fn frontage_points(paths:&[ActivePathPrototype],blockers:&[Area],access:&ActiveA
 
 /// Routes begin/end at physically adjacent building lot gates. A route is
 /// never offered merely because a house centre is near a line.
-pub fn plan_building_route(paths:&[ActivePathPrototype],blockers:&[Area],source:&ActiveAccess,destination:&ActiveAccess,mode:ActiveTravel)->Option<ActiveRoute>{
+pub fn plan_building_route(paths:&[ActivePathPrototype],blockers:&[Area],over_roads:&[Crossing],source:&ActiveAccess,destination:&ActiveAccess,mode:ActiveTravel)->Option<ActiveRoute>{
     if source.building==destination.building{return None;}
     let sources=frontage_points(paths,blockers,source,mode);let destinations=frontage_points(paths,blockers,destination,mode);
     let mut best=None::<ActiveRoute>;
-    for &a in &sources{for &b in &destinations{if let Some(route)=plan_route_impl(paths,blockers,a,b,mode,1.95,true){if best.as_ref().map_or(true,|old|route.distance<old.distance-EPS){best=Some(route);}}}}
+    for &a in &sources{for &b in &destinations{if let Some(route)=plan_route_impl(paths,blockers,over_roads,a,b,mode,1.95,true){if best.as_ref().map_or(true,|old|route.distance<old.distance-EPS){best=Some(route);}}}}
     best.map(|mut route|{route.from_site=Some(source.building);route.to_site=Some(destination.building);route})
 }
 
 /// When native geometry changes mid-trip, check every remaining segment still
 /// belongs to some compatible path band and remains free of all road blockers.
 /// A failed check ends the genuine trip as RouteForgotten; no teleportation.
-pub fn route_still_safe(route:&ActiveRoute,travelled:f32,paths:&[ActivePathPrototype],blockers:&[Area])->bool{
-    let mut along=0.0;
+pub fn route_still_safe(route:&ActiveRoute,travelled:f32,paths:&[ActivePathPrototype],blockers:&[Area],over_roads:&[Crossing])->bool{
+    let over=route_crossings(route,paths,over_roads);let mut along=0.0;
     for pair in route.points.windows(2){let length=distance(pair[0],pair[1]);let before=along;along+=length;if along<travelled-EPS||length<EPS{continue;}
-        let a=pair[0]+(pair[1]-pair[0])*((travelled-before)/length).max(0.0).min(1.0);let b=pair[1];if !clear(a,b,blockers){return false;}
+        let a=pair[0]+(pair[1]-pair[0])*((travelled-before)/length).max(0.0).min(1.0);let b=pair[1];if !clear(a,b,blockers)&&!over.iter().any(|(from,to,_)|before>=from-0.01&&along<=to+0.01){return false;}
         // Sample at <=0.2m across the remaining segment; route vertices were
         // generated from exact native centreline segments and tiny gates.
         let steps=(distance(a,b)/0.2).ceil().max(1.0) as usize;
         for i in 0..=steps{let p=a+(b-a)*(i as f32/steps as f32);if !paths.iter().filter(|v|route.mode.accepts(v.kind)).any(|path|Polyline::new(path).nearest(p).2<=path.kind.width()*0.5+0.20+EPS){return false;}}
     }
     true
+}
+
+/// Where this route passes over crossings, as distances along the route.
+pub fn route_crossings(route:&ActiveRoute,paths:&[ActivePathPrototype],over_roads:&[Crossing])->Vec<(f32,f32,u64)>{
+    let mut found=Vec::<(f32,f32,u64)>::new();
+    for c in over_roads{for path in paths.iter().filter(|p|p.gesture==c.gesture&&route.mode.accepts(p.kind)){
+        let line=Polyline::new(path);let on=|p:P2|{let(offset,_,d)=line.nearest(p);d<0.02&&c.contains(offset)};
+        let mut along=0.0;let mut span=None::<(f32,f32)>;
+        for w in route.points.windows(2){let next=along+distance(w[0],w[1]);if on(w[0])&&on(w[1]){span=Some((span.map_or(along,|s|s.0),next));}along=next;}
+        if let Some((from,to))=span{if to-from>0.1{found.push((from,to,c.id));}}
+    }}
+    found.sort_by_key(|c|OrderedFloat(c.0));found
 }
 
 #[cfg(test)]
@@ -165,8 +179,8 @@ mod tests{
     #[test]fn weighted_shortest_uses_offsets_and_exact_physical_distance(){let a=path(ActivePathKind::Shared,&[[0.,0.],[90.,0.]]);let b=path(ActivePathKind::Shared,&[[0.,0.],[0.,60.],[90.,60.],[90.,0.]]);let g=network(&[a,b]);let r=plan_route(&g,&[],p(10.,0.),p(80.,0.),ActiveTravel::Walk,0.01).unwrap();assert!((r.distance-70.).abs()<0.01);assert_eq!(r.points.first(),Some(&p(10.,0.)));assert_eq!(r.points.last(),Some(&p(80.,0.)));assert!((r.seconds()-50.).abs()<0.01);let pose=r.pose(20.).unwrap();assert_eq!(pose.0,p(30.,0.));assert_eq!(pose.1,[1.,0.]);}
     #[test]fn actual_t_join_respects_mode_and_length(){let a=path(ActivePathKind::Foot,&[[0.,0.],[20.,0.]]);let b=path(ActivePathKind::Shared,&[[10.,0.],[10.,20.]]);let c=path(ActivePathKind::Cycle,&[[10.,20.],[30.,20.]]);let g=network(&[a,b,c]);let r=plan_route(&g,&[],p(2.,0.),p(10.,15.),ActiveTravel::Walk,0.01).unwrap();assert!((r.distance-23.).abs()<0.01);assert!(plan_route(&g,&[],p(2.,0.),p(25.,20.),ActiveTravel::Walk,0.01).is_none());let r=plan_route(&g,&[],p(10.,5.),p(25.,20.),ActiveTravel::Bicycle,0.01).unwrap();assert!((r.distance-30.).abs()<0.01);}
     #[test]fn actual_road_crossing_is_blocked_but_same_side_stays_usable(){let a=path(ActivePathKind::Shared,&[[0.,0.],[100.,0.]]);let g=network(&[a]);let road=rectangle(45.,-10.,10.,20.);assert!(plan_route(&g,&[road.clone()],p(10.,0.),p(90.,0.),ActiveTravel::Walk,0.01).is_none());let r=plan_route(&g,&[road.clone()],p(10.,0.),p(40.,0.),ActiveTravel::Bicycle,0.01).unwrap();assert!((r.distance-30.).abs()<0.01);assert!(plan_route(&g,&[road],p(90.,0.),p(60.,0.),ActiveTravel::Walk,0.01).is_some());}
-    #[test]fn actual_building_edge_gates_only(){let a=path(ActivePathKind::Shared,&[[0.,0.],[100.,0.]]);let g=network(&[a]);let source=ActiveAccess{building:building(1),lot:rectangle(8.,1.75,4.,8.)};let dest=ActiveAccess{building:building(2),lot:rectangle(48.,1.75,4.,8.)};let r=plan_building_route(&g,&[],&source,&dest,ActiveTravel::Walk).unwrap();assert_eq!(r.points.first().unwrap().y,1.75);assert_eq!(r.points.last().unwrap().y,1.75);assert_eq!(r.from_site,Some(source.building));assert_eq!(r.to_site,Some(dest.building));assert!(r.distance>30.&&r.distance<50.);let remote=ActiveAccess{building:building(3),lot:rectangle(48.,6.,4.,8.)};assert!(plan_building_route(&g,&[],&source,&remote,ActiveTravel::Walk).is_none());assert!(route_still_safe(&r,0.,&g,&[]));assert!(!route_still_safe(&r,0.,&[],&[]));}
-    #[test]fn same_physical_building_and_identical_gate_never_create_out_and_back_agents(){let a=path(ActivePathKind::Shared,&[[0.,0.],[100.,0.]]);let g=network(&[a]);let home=ActiveAccess{building:building(1),lot:rectangle(8.,1.75,4.,8.)};assert!(plan_building_route(&g,&[],&home,&home,ActiveTravel::Walk).is_none());assert!(plan_route(&g,&[],p(10.,1.75),p(10.,1.75),ActiveTravel::Walk,1.95).is_none());let adjacent=ActiveAccess{building:building(2),lot:rectangle(12.,1.75,4.,8.)};let r=plan_building_route(&g,&[],&home,&adjacent,ActiveTravel::Walk).unwrap();assert!(r.distance>3.5);assert!(distance(*r.points.first().unwrap(),*r.points.last().unwrap())>1.0);assert!(ActiveRoute::stationary().pose(0.0).is_none());}
+    #[test]fn actual_building_edge_gates_only(){let a=path(ActivePathKind::Shared,&[[0.,0.],[100.,0.]]);let g=network(&[a]);let source=ActiveAccess{building:building(1),lot:rectangle(8.,1.75,4.,8.)};let dest=ActiveAccess{building:building(2),lot:rectangle(48.,1.75,4.,8.)};let r=plan_building_route(&g,&[],&[],&source,&dest,ActiveTravel::Walk).unwrap();assert_eq!(r.points.first().unwrap().y,1.75);assert_eq!(r.points.last().unwrap().y,1.75);assert_eq!(r.from_site,Some(source.building));assert_eq!(r.to_site,Some(dest.building));assert!(r.distance>30.&&r.distance<50.);let remote=ActiveAccess{building:building(3),lot:rectangle(48.,6.,4.,8.)};assert!(plan_building_route(&g,&[],&[],&source,&remote,ActiveTravel::Walk).is_none());assert!(route_still_safe(&r,0.,&g,&[],&[]));assert!(!route_still_safe(&r,0.,&[],&[],&[]));}
+    #[test]fn same_physical_building_and_identical_gate_never_create_out_and_back_agents(){let a=path(ActivePathKind::Shared,&[[0.,0.],[100.,0.]]);let g=network(&[a]);let home=ActiveAccess{building:building(1),lot:rectangle(8.,1.75,4.,8.)};assert!(plan_building_route(&g,&[],&[],&home,&home,ActiveTravel::Walk).is_none());assert!(plan_route(&g,&[],p(10.,1.75),p(10.,1.75),ActiveTravel::Walk,1.95).is_none());let adjacent=ActiveAccess{building:building(2),lot:rectangle(12.,1.75,4.,8.)};let r=plan_building_route(&g,&[],&[],&home,&adjacent,ActiveTravel::Walk).unwrap();assert!(r.distance>3.5);assert!(distance(*r.points.first().unwrap(),*r.points.last().unwrap())>1.0);assert!(ActiveRoute::stationary().pose(0.0).is_none());}
     #[test]fn road_blockers_come_from_actual_native_plan(){use cb_planning::{Plan,Gesture,PlanningLogic,PlanHistory};use planning::{CBPlanningLogic,CBGestureIntent,CBPrototypeKind};use super::super::transport_planning::{RoadIntent,RoadLaneConfig,RoadSurface,RoadPrototype};let active=path(ActivePathKind::Shared,&[[-50.,0.],[50.,0.]]);let road=RoadIntent::new(vec![Corner::new(p(0.,-50.),None,None),Corner::new(p(0.,50.),None,None)],RoadLaneConfig::bounded(1,1,RoadSurface::Asphalt));let plan=Plan::from_gestures(vec![(active.0,Gesture::new(CBGestureIntent::ActivePath(active.1))),(GestureID::new(),Gesture::new(CBGestureIntent::Road(road)))]);let result=CBPlanningLogic::calculate_result(&PlanHistory::new().and_then(std::iter::once(&plan))).unwrap();let paths=result.prototypes.values().filter_map(|p|match p.kind{CBPrototypeKind::ActivePath(ref p)=>Some(p.clone()),_=>None}).collect::<Vec<_>>();let blockers=result.prototypes.values().filter_map(|p|match p.kind{CBPrototypeKind::Road(RoadPrototype::PavedArea(ref a))=>Some(a.clone()),_=>None}).collect::<Vec<_>>();assert_eq!(paths.len(),1);assert_eq!(blockers.len(),1);assert!(plan_route(&paths,&blockers,p(-40.,0.),p(40.,0.),ActiveTravel::Walk,0.01).is_none());assert!(plan_route(&paths,&blockers,p(-40.,0.),p(-20.,0.),ActiveTravel::Bicycle,0.01).is_some());}
     #[test]fn actual_parking_lot_and_apron_block_active_travel(){
         use parking::{layout,ParkingIntent};

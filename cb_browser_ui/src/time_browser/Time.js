@@ -1,6 +1,7 @@
 import React from 'react';
 import { Slider } from 'antd';
 import update from 'immutability-helper';
+import { centerOnCity } from '../camera/Camera';
 
 export const initialState = {
     ticks: 0,
@@ -11,7 +12,12 @@ export const initialState = {
 export function Windows(props) {
     const { state, setState } = props;
 
-    return <div className="sim-time">
+    // A clicked slider would keep the arrow keys, which also move the map. Tab can still focus it.
+    const releaseAfterClick = () => window.addEventListener('mouseup', () => setTimeout(() => {
+        if (document.activeElement && document.activeElement.closest('.sim-time')) document.activeElement.blur();
+    }, 0), { once: true });
+
+    return <div className="sim-time" onMouseDown={releaseAfterClick}>
         {(state.time.time[0] + "").padStart(2, "0")}
         <span className="sim-time-colon">:</span>
         {(state.time.time[1] + "").padStart(2, "0")}
@@ -26,5 +32,6 @@ export function Windows(props) {
             }}
             tipFormatter={speed => speed ? `Speed: ${Math.pow(2, speed - 1)}x` : "Pause"}
         />
+        <button type="button" id="center-city" title="Move the camera back to your city" onClick={() => centerOnCity(setState)}>Center city</button>
     </div>
 }

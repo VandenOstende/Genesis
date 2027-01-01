@@ -6,7 +6,7 @@ const {buildSignalInstances,PALETTE}=require('../cb_browser_ui/src/transport_bro
 const repo=path.resolve(process.env.GENESIS_SIGNAL_REPO||path.join(__dirname,'..')),target=fs.realpathSync(path.join(repo,'target'));
 const fixture=fs.realpathSync(process.env.GENESIS_SIGNAL_FIXTURE),save=path.join(fixture,'test-city'),marker=path.join(save,'__cb_unclean');
 assert(fixture.startsWith(target+path.sep),'Only isolated disposable target fixtures');
-assert.ok(fs.existsSync(save)&&!fs.existsSync(marker)&&fs.readFileSync(path.join(save,'__cb_version.txt'),'utf8').trim()==='genesis-save-schema-12-mobility-grade-separated');
+assert.ok(fs.existsSync(save)&&!fs.existsSync(marker)&&fs.readFileSync(path.join(save,'__cb_version.txt'),'utf8').trim()==='genesis-save-schema-14-streets-and-transit');
 const exe=process.env.GENESIS_SERVER_EXE||path.join(repo,'target','manager-runtime-v12-traffic-dashboard','genesis.exe');
 const dist=path.resolve(process.env.GENESIS_SIGNAL_DIST),dst=path.join(fixture,'cb_browser_ui','dist'); if(dist!==dst)fs.cpSync(dist,dst,{recursive:true});
 fs.cpSync(path.join(repo,'modding'),path.join(fixture,'modding'),{recursive:true});
@@ -120,7 +120,7 @@ async function stop(){
     if(child&&serverExit===null){child.stdin.end();for(let i=0;i<180&&serverExit===null;i++)await delay(100);}
     if(child){fs.writeFileSync(path.join(fixture,'signal-model-native.log'),serverLog);assert.equal(serverExit,0);assert(serverLog.includes('City closed cleanly.'));assert(!fs.existsSync(marker));}
 }
-const proof={schema:'genesis-save-schema-12-mobility-grade-separated',browser:'1920x1080',nativeRuntime:exe,checks:[]};
+const proof={schema:'genesis-save-schema-14-streets-and-transit',browser:'1920x1080',nativeRuntime:exe,checks:[]};
 (async()=>{
  try{
     await start();await open();if(process.env.GENESIS_EXPECT_BRAND){assert.equal(await page.title(),process.env.GENESIS_EXPECT_BRAND);assert.equal(await page.locator('#logo').textContent(),process.env.GENESIS_EXPECT_BRAND.toUpperCase());}const before=await graph();

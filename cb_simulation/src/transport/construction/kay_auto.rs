@@ -16,6 +16,10 @@ impl LaneID {
         id
     }
     
+    pub fn add_yield_rule(self, rule: Interaction, world: &mut World) {
+        world.send(self.as_raw(), MSG_Lane_add_yield_rule(rule));
+    }
+    
     pub fn start_connecting_overlaps(self, lanes: CVec < LaneID >, world: &mut World) {
         world.send(self.as_raw(), MSG_Lane_start_connecting_overlaps(lanes));
     }
@@ -59,6 +63,8 @@ impl LaneID {
 
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Lane_spawn_and_connect(pub LaneID, pub LinePath, pub bool, pub bool, pub CVec < bool >, pub RoadSurface, pub LaneGrade, pub CBConstructionID);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Lane_add_yield_rule(pub Interaction);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Lane_start_connecting_overlaps(pub CVec < LaneID >);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
@@ -137,6 +143,12 @@ pub fn auto_setup(system: &mut ActorSystem) {
     system.add_spawner::<Lane, _, _>(
         |&MSG_Lane_spawn_and_connect(id, ref path, on_intersection, signal_controlled, ref timings, surface, grade, report_to), world| {
             Lane::spawn_and_connect(id, path, on_intersection, signal_controlled, timings, surface, grade, report_to, world)
+        }, false
+    );
+    
+    system.add_handler::<Lane, _, _>(
+        |&MSG_Lane_add_yield_rule(rule), instance, world| {
+            instance.add_yield_rule(rule, world); Fate::Live
         }, false
     );
     

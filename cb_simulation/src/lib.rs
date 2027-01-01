@@ -8,6 +8,7 @@ extern crate fnv;
 extern crate roaring;
 extern crate uuid;
 extern crate arrayvec;
+extern crate serde_json;
 extern crate cb_util;
 pub extern crate cb_time;
 extern crate cb_planning;
@@ -62,3 +63,10 @@ pub fn spawn_for_server(world: &mut kay::World) -> cb_time::actors::TimeID {
 
 #[cfg(all(test, feature = "server"))]
 mod broadcast_persistence_regression;
+
+#[cfg(test)]
+mod city_tests;
+#[cfg(test)]
+mod crossing_tests;
+#[cfg(test)]
+mod transit_tests;

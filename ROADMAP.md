@@ -2,7 +2,7 @@
 
 Last reviewed: 2027-01-01. This roadmap distinguishes verified features in the playable build from isolated prototypes and future work. The project remains independent, open source under GNU AGPL-3.0, free to play by intention, and not yet a public release.
 
-See [the handover](docs/OVERDRACHT.md) for the latest P5 market and parking experiment, test commands and remaining gates before Alpha 3.
+Alpha 4 is the current local playable build and is not a public release. It adds crossings, bus lines, curved structures, tidier junctions and placed civic buildings to the roundabouts of Alpha 3. See [Roundabouts](docs/ROUNDABOUT-INTEGRATION.md) for the design, tests and limits, and [the handover](docs/OVERDRACHT.md) for the remaining work.
 
 ## Verified in the playable schema-12 grade-separated mobility family
 
@@ -31,7 +31,7 @@ See [the handover](docs/OVERDRACHT.md) for the latest P5 market and parking expe
 - [x] Real parking occupancy: isolated native/browser acceptance passed, including a naturally generated actual owner, entrance arrival, occupied render, byte-identical save/reopen and same-owner departure; occupied demolition refused and empty demolition accepted. Source integrated and final combined local browser acceptance passed, including populated unpaused clean reopening with actual owned vehicles. Performance tests remain open. No animated apron manoeuvre or final walk; no parking-aware quote yet.
 - [x] Isolated active-path proof: native Foot, Cycle and Shared geometry and compatible mode links, exact same-save reopen, real independent path bulldozing, unchanged 10-lane car graph. Combined parking/paths integration is the P0 acceptance gate.
 - [x] Real walking and cycling: persistent owner-aware native trips from actual distinct building gates, mode-specific weighted routes and economic arrival; no stationary fake movement, exact paused in-flight save/reload, one-time failure recovery after path removal and real household destruction. Final combined browser test passed. Road and parking conflicts remain conservatively blocked pending safe crossing phases.
-- [ ] Real pedestrian crossings: isolated candidate verifies native natural walks, occupied save/reopen, safe demolition and actual through-motor demand. Held pending direct evidence of the same approaching motor vehicle stopping upstream and continuing after a real crossing; not in the playable schema12 build. Avoid fabricated behavior.
+- [x] Road crossings for walking and cycling paths (requested by the owner, 2027-01-01): a Foot, Cycle or Shared path drawn straight across an ordinary road becomes a crossing. Cars stop for people who cross and then drive on; nobody steps onto the road before every lane is locked. Crossings in or beside junctions, at a flat angle or ending on the road are refused. Built on a separate branch on top of Alpha 3; see ACTIVE-PATHS.md.
 - [x] Optional live Traffic overview: real global renderer motor/active counts, native parking occupancy/reservation/access, reported signal movement states. No requests while closed, measured throttle and 720p/desktop actual browser acceptance. No fabricated population or speed metrics.
 - [ ] Further traffic tuning: population, employment, shops, manufacturing and supply/demand should affect volume and travel times; benchmark intersections and longer-lived cities. Distinguish external portal trips and local residents. Add authoritative population/business and natural trip statistics. No artificial car spawning solely to fill streets.
 
@@ -39,8 +39,10 @@ See [the handover](docs/OVERDRACHT.md) for the latest P5 market and parking expe
 
 - [x] Bridges and tunnels as actual grade-separated routes: isolated and final integrated schema12 passed direct UI, real bidirectional journeys, false cross-level refusal, exact save/reload and selective demolition. Seam bindings follow exact adjacent lane identities. 50 native tests and final local save/geometry/queue regression passed. Latest has the new profiles.
 - [x] Isolated real population acceptance: naturally generated household car crosses bridge, occupies real bay, reopens with exact identity, releases bay during native return journey, traverses actual +6 m plateau, parks on opposite side and resumes after a third clean reopen. Conflicting parking/paths refused. Final schema12 deployed locally; straight fixed profiles only.
-- [ ] Extend intersection designs and road types where actual geometry, access and routing can be verified (including larger multi-lane junctions and roundabouts).
-- [ ] Real public transportation only after appropriate native route and member travel behavior is implemented.
+- [x] Roads that cross themselves and junctions at sharp angles: one drawn road may cross itself or end on itself and gets a normal junction there; running close alongside itself is still refused. Junctions where roads meet at a sharp angle no longer lay lanes over each other, and every approach lane has a way on. Checked on 104 junction layouts, with live test traffic, and in the game with saving and reopening. The asphalt between turning lanes at very sharp bends can still show a strip of grass.
+- [ ] Extend intersection designs and road types where actual geometry, access and routing can be verified (including larger multi-lane junctions and multi-lane roundabouts). Single-lane roundabouts are in Alpha 3.
+- [x] Public transport, first step: bus lines with player-placed stops, real buses in ordinary traffic and residents who take the bus when it is faster. See [Public transport](PUBLIC-TRANSPORT.md).
+- [ ] Public transport, later steps: crossing the road to a stop, transfers between lines, depots and timetables, bus lanes, then trams and rail.
 
 - [x] After save-and-continue, verified readiness polling repeats the exact authenticated request without duplicate preparation. Actual two-city save/quit and prior healthy schema11 compatibility tests passed. No migrations.
 
@@ -57,4 +59,19 @@ Technical design and acceptance plans: [Real transportation integration](docs/TR
 - [x] Native fullscreen startup preference, Graphics Window mode and F11, Escape still cancels tools.
 - [x] Graphics/Controls/Gameplay settings tabs; all 25 game settings plus native window mode preserved, responsive paged layout.
 - [x] Fresh browser scene context on safe reopen/Save & Continue, real native road persisted and safe closing verified.
-- [ ] Continue experimental P5 native roundabouts; repeat journey passed, next simultaneous staged priority. Do not mix with Alpha 2 release.
+
+## Alpha 3: playable roundabouts
+Checked items are implemented and tested with disposable cities in the packaged app.
+
+- [x] Native roundabouts as ordinary junction areas with a one-way ring and one-sided give-way rules; roads that do not allow a ring get an ordinary junction.
+- [x] Building tool with four sizes, preview, validity reasons, cancel, undo and removal with the bulldozer.
+- [x] Own save schema `genesis-save-schema-13-roundabouts`; the launchers route schema-12 cities to the Alpha 2 runtime.
+- [x] The `manager-runtime-v13-genesis-alpha-3` runtime is packaged and verified in the Windows app with disposable cities.
+
+## Alpha 4: streets and transit
+
+- [x] Walking and cycling paths cross ordinary roads; cars and buses wait for people.
+- [x] Bus lines with stops, real buses in traffic and residents who choose the bus.
+- [x] Bridges and tunnels with gentle bends, roads that cross themselves and sharp junctions without overlapping lanes.
+- [x] 18 civic buildings and 6 parks that the player places.
+- [x] Own save schema `genesis-save-schema-14-streets-and-transit`; the launchers route schema-12 and schema-13 cities to the Alpha 2 and Alpha 3 runtimes.

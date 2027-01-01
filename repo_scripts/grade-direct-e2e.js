@@ -3,13 +3,18 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{randomUUID}=require('node:crypto');
 const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
-const project=path.resolve(__dirname,'..'),root=fs.mkdtempSync(path.join(project,'target','grade-direct-e2e-')),host='127.0.0.58',port=12944,simPort=9999,address=`http://${host}:${port}/`;
+const project=path.resolve(__dirname,'..'),root=fs.mkdtempSync(path.join(project,'target','grade-direct-e2e-')),host=process.env.GENESIS_GRADE_HOST||'127.0.0.58',port=12944,simPort=9999,address=`http://${host}:${port}/`;
 const executable=process.env.GENESIS_SERVER_EXE||path.join(project,'target','manager-native','release','genesis.exe');
 fs.cpSync(process.env.GENESIS_TEST_DIST||path.join(project,'cb_browser_ui','target','schema12-final-dist'),path.join(root,'cb_browser_ui','dist'),{recursive:true});fs.cpSync(path.join(project,'modding'),path.join(root,'modding'),{recursive:true});
 const batchTarget=Number(process.env.GENESIS_GRADE_BATCH_TARGET||500000);
 const save=path.join(root,'normal-grade-test-city-'+randomUUID()),marker=path.join(save,'__cb_unclean');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 function free(port){return new Promise((resolve,reject)=>{const s=net.createConnection({host,port});s.setTimeout(800);s.once('connect',()=>{s.destroy();reject(new Error('Busy test port '+port));});s.once('error',e=>e.code==='ECONNREFUSED'?resolve():reject(e));s.once('timeout',()=>{s.destroy();reject(new Error('Cannot verify port '+port));});});}
+// --curved draws an S over and under the same street, with both ramps partly in a bend.
+const curved=process.argv.includes('--curved');
+const S=[[0,-160],[0,-120],[60,0],[120,120],[120,200]];
+const strokes=curved?{ground:[[-180,0],[330,0]],bridge:S,tunnel:S.map(([x,y])=>[180-x,y]),refused:[[250,200],[250,320],[290,320],[290,200]],because:/too tight/,onBridge:[120,150],onTunnel:[60,150]}
+ :{ground:[[-180,0],[180,0]],bridge:[[0,-160],[0,160]],tunnel:[[-160,-160],[160,160]],refused:[[250,200],[340,200]],because:/at least 250 m/,onBridge:[0,80],onTunnel:[90,90]};
 let server,browser,page,errors=[],serial=1,networkFrames=[],oversizedReopen=0;
 async function startServer(){
  await free(port);await free(simPort);assert(fs.existsSync(executable));
@@ -51,14 +56,23 @@ async function draw(profile,points,valid=true){
   await clickWorld(points[idx]);
   await page.waitForFunction(({project,count})=>{const p=window.cbReactApp.state.planning.projects[project];return p?.undoable_history.length>=count&&Object.values(p.undoable_history.at(-1).gestures).some(g=>g.intent?.Road?.path?.corners?.length>=count);},{project,count:idx+1},{timeout:45000});
  }
+ if(profile!=='Ground'){
+  // The preview judges and shows the structure before it is built.
+  const status=page.locator('[data-testid="structure-status"]');await status.waitFor({timeout:45000});await delay(800);
+  assert.equal(await status.getAttribute('data-valid'),String(valid),await status.textContent());
+  if(!valid)assert.match(await status.textContent(),strokes.because);
+  const look=await page.evaluate(()=>window.cbReactApp.state.camera);
+  await camera(330,Math.PI*.2,Math.PI*.2,[60,0,0]);await page.screenshot({path:path.join(root,`preview-${profile}-${valid?'fits':'refused'}.png`)});
+  await camera(look.distance,look.pitch,look.heading,look.target);
+ }
  await clickWorld(points.at(-1));
  await delay(800);
  const still=await page.evaluate(project=>{const p=window.cbReactApp.state.planning;return p.currentProject===project&&!!p.projects[project];},project);
  if(still&&valid)await clickWorld(points.at(-1));
  if(!valid){await page.getByText(/Invalid structure/).waitFor({timeout:45000});assert(!Object.entries(await master()).some(([id,g])=>!before.includes(id)&&g[0].intent.Road),"invalid road must not be added to actual master plan");await page.getByText('Cancel drawing',{exact:true}).click();await readyTool();return null;}
  const h=await page.waitForFunction(({before,profile})=>Object.entries(window.cbReactApp.state.planning.master.gestures).find(([id,g])=>!before.includes(id)&&g[0].intent.Road&&(g[0].intent.Road.vertical||'Ground')===profile)?.[0]||false,{before,profile},{timeout:45000});const id=await h.jsonValue();await h.dispose();
- const r=(await master())[id][0].intent.Road;assert.equal(r.path.corners.length,2,'two-point real UI construction');
- for(let i=0;i<2;i++)assert(Math.hypot(r.path.corners[i].position[0]-points[i][0],r.path.corners[i].position[1]-points[i][1])<4,`actual road coordinate mismatch: ${JSON.stringify(r.path.corners)}`);
+ const r=(await master())[id][0].intent.Road;assert.equal(r.path.corners.length,points.length,'every clicked point is built');
+ for(let i=0;i<points.length;i++)assert(Math.hypot(r.path.corners[i].position[0]-points[i][0],r.path.corners[i].position[1]-points[i][1])<4,`actual road coordinate mismatch: ${JSON.stringify(r.path.corners)}`);
  console.log('Direct UI',profile,id,r.path.corners.map(c=>c.position));return id;
 }
 async function graph(){const request=serial++;await page.evaluate(q=>cbRustBrowser.request_transport_status(q),request);await page.waitForFunction(q=>window.cbReactApp.state.transport.diagnostics.requestId===q,request,{timeout:45000});await delay(300);return page.evaluate(()=>window.cbReactApp.state.transport.diagnostics.lanes||{});}
@@ -118,9 +132,9 @@ async function groundTrip(g){
  let baseline,bridge,tunnel,groundA,groundB,activeSig;
  try{
   server=await startServer();await openPage();await camera();await page.locator('#roads').click();
-  groundA=await draw('Ground',[[-180,0],[180,0]]);groundB=await draw('Ground',[[-120,-35],[-120,35]]);await speed(32);await delay(700);const base=await stableGroundGraph();baseline=signature(base);
-  await draw('Bridge',[[250,200],[340,200]],false);
-  bridge=await draw('Bridge',[[0,-160],[0,160]]);tunnel=await draw('Tunnel',[[-160,-160],[160,160]]);
+  groundA=await draw('Ground',strokes.ground);groundB=await draw('Ground',[[-120,-35],[-120,35]]);await speed(32);await delay(700);const base=await stableGroundGraph();baseline=signature(base);
+  await draw('Bridge',strokes.refused,false);
+  bridge=await draw('Bridge',strokes.bridge);tunnel=await draw('Tunnel',strokes.tunnel);
   await speed(32);await page.waitForFunction(()=>[...window.cbReactApp.state.transport.rendering.structureAsphaltGroups.values()].flatMap(m=>Array.from(m.vertices)).filter((_,i)=>i%3===2).some(z=>z===-6),null,{timeout:60000});await delay(1000);
   let active;for(let i=0;i<80;i++){active=await graph();if(i%10===0)console.log("Grade construction wait",i,"lanes",Object.keys(active).length);try{if(Object.keys(active).length>=76){for(const z of [6,-6])for(const forward of [true,false])routePair(active,z,forward);break;}}catch(_){}await delay(400);}assert(Object.keys(active).length>=76,"actual native grade actors construction incomplete");activeSig=signature(active);await page.locator("#inspection").click();await camera(150,Math.PI*.09,Math.PI*.13);const results=await routeTests(active);fs.writeFileSync(path.join(root,'normal-grade-route-report.json'),JSON.stringify({baseline,active,results},null,2));
   await speed(1);await camera(150,Math.PI*.09,Math.PI*.13);await page.screenshot({path:path.join(root,'normal-grade-bridge-portal.png')});
@@ -128,7 +142,7 @@ async function groundTrip(g){
   await page.locator('#roads').click();await readyTool();await page.locator('#road-tunnel-cutaway').click();assert.equal(await page.locator('#road-tunnel-cutaway').getAttribute('aria-pressed'),'true');await page.locator('#inspection').click();await delay(400);await page.screenshot({path:path.join(root,'normal-grade-cutaway.png')});
   await page.locator('#road-cutaway-close').click();assert(!await page.locator('#road-cutaway-close').count());assert.deepEqual(errors,[]);await stopServer('first');
   server=await startServer();await openPage();await page.waitForFunction(({bridge,tunnel})=>window.cbReactApp.state.planning.master.gestures[bridge]?.[0]?.intent.Road?.vertical==='Bridge'&&window.cbReactApp.state.planning.master.gestures[tunnel]?.[0]?.intent.Road?.vertical==='Tunnel',{bridge,tunnel},{timeout:60000});
-  await speed(32);await delay(900);let restored;for(let i=0;i<80;i++){restored=await graph();if(JSON.stringify(signature(restored))===JSON.stringify(activeSig))break;await delay(400);}console.log("Reopen received WebSocket frame max bytes",networkFrames.reduce((a,b)=>Math.max(a,b),0),"configured target",batchTarget);oversizedReopen=networkFrames.reduce((a,b)=>Math.max(a,b),0);assert.deepEqual(signature(restored),activeSig,'normal native grade graph persisted');await camera(150,Math.PI*.09,Math.PI*.13);const reopenedTrips=await routeTests(restored,"reopened");fs.writeFileSync(path.join(root,'normal-grade-reopened-route-report.json'),JSON.stringify(reopenedTrips,null,2));await camera();await page.locator('#bulldozer').click();await readyTool();await clickWorld([0,80]);await page.waitForFunction(id=>window.cbReactApp.state.planning.master.gestures[id]?.[0]?.intent==='Bulldozed',bridge,{timeout:45000});await readyTool();await clickWorld([90,90]);await page.waitForFunction(id=>window.cbReactApp.state.planning.master.gestures[id]?.[0]?.intent==='Bulldozed',tunnel,{timeout:45000});
+  await speed(32);await delay(900);let restored;for(let i=0;i<80;i++){restored=await graph();if(JSON.stringify(signature(restored))===JSON.stringify(activeSig))break;await delay(400);}console.log("Reopen received WebSocket frame max bytes",networkFrames.reduce((a,b)=>Math.max(a,b),0),"configured target",batchTarget);oversizedReopen=networkFrames.reduce((a,b)=>Math.max(a,b),0);assert.deepEqual(signature(restored),activeSig,'normal native grade graph persisted');await camera(150,Math.PI*.09,Math.PI*.13);const reopenedTrips=await routeTests(restored,"reopened");fs.writeFileSync(path.join(root,'normal-grade-reopened-route-report.json'),JSON.stringify(reopenedTrips,null,2));await camera();await page.locator('#bulldozer').click();await readyTool();await clickWorld(strokes.onBridge);await page.waitForFunction(id=>window.cbReactApp.state.planning.master.gestures[id]?.[0]?.intent==='Bulldozed',bridge,{timeout:45000});await readyTool();await clickWorld(strokes.onTunnel);await page.waitForFunction(id=>window.cbReactApp.state.planning.master.gestures[id]?.[0]?.intent==='Bulldozed',tunnel,{timeout:45000});
   await speed(32);await delay(1000);let removed;for(let i=0;i<80;i++){removed=await graph();if(JSON.stringify(signature(removed))===JSON.stringify(baseline))break;await delay(400);}assert.deepEqual(signature(removed),baseline,'exact ordinary ground graph restored after structure demolition');assert((await master())[groundA][0].intent.Road&&(await master())[groundB][0].intent.Road);await page.screenshot({path:path.join(root,'normal-grade-demolished.png')});assert.deepEqual(errors,[]);await stopServer('reopened');
   server=await startServer();await openPage();await page.waitForFunction(({bridge,tunnel})=>window.cbReactApp.state.planning.master.gestures[bridge]?.[0]?.intent==='Bulldozed'&&window.cbReactApp.state.planning.master.gestures[tunnel]?.[0]?.intent==='Bulldozed',{bridge,tunnel},{timeout:60000});await speed(32);let final;for(let i=0;i<80;i++){final=await graph();if(JSON.stringify(signature(final))===JSON.stringify(baseline))break;await delay(400);}assert.deepEqual(signature(final),baseline,'demolition persisted and exact ground graph after third reopen');await groundTrip(final);assert.deepEqual(errors,[]);await stopServer('demolition-reopened');
   console.log('PASS: actual direct normal UI, invalid span rejection, native grade trips, real terrain/cutaway, save/reopen, demolition and exact ground graph. Scratch city',save);

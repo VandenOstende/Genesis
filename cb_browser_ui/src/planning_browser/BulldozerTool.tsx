@@ -5,12 +5,13 @@ import { Interactive3DShape, RenderLayer, useSettings } from '../browser_utils/U
 import { ToToolPortal } from '../genesis';
 import renderOrder from '../renderOrder';
 import { demolitionPlan, candidates, pick } from './bulldozer';
+import { isPlotted } from './plots';
 
 const red = new Float32Array([0,0,0,1,0,1.0,0.015,0.01]);
 const orange = new Float32Array([0,0,0,1,0,1.0,0.18,0.015]);
-const categories = [['Road','Roads'], ['Zone','Zones'], ['Building','Building lots'], ['Parking','Parking lots'], ['ActivePath','Paths']];
+const categories = [['Road','Roads'], ['Roundabout','Roundabouts'], ['Zone','Zones'], ['Building','Building lots'], ['Parking','Parking lots'], ['ActivePath','Paths']];
 
-export function BulldozerTool({state, projectId, active, latestMode,tx,kind,setKind}) {
+export function BulldozerTool({state, projectId, active, latestMode,tx,kind,setKind,onRoundaboutRemoved,onPlotRemoved}) {
     const [hover, setHover] = useState<{id:string|null,status:string}>({id:null,status:'empty'});
     const [lastAction, setLastAction] = useState('');
     const committed = state.planning.projects[projectId];
@@ -82,6 +83,8 @@ export function BulldozerTool({state, projectId, active, latestMode,tx,kind,setK
                     // Deletion replaces exactly one gesture with a real
                     // tombstone; normal plan service computes destruction.
                     if(!tx.set(projectId,id,'Bulldozed',true,true))return;
+                    if(latest.current.kind==='Roundabout')onRoundaboutRemoved?.(id,result.target.intent);
+                    if(isPlotted(result.target.intent))onPlotRemoved?.(id,result.target.intent);
                     queued.current=id;
                     setLastAction('Removing '+(latest.current.kind==='ActivePath'?'path':latest.current.kind.toLowerCase())+'.');
                 }}/>
@@ -104,9 +107,10 @@ export function BulldozerTool({state, projectId, active, latestMode,tx,kind,setK
                 </div>
                 <div className="cb-bulldozer-hint">
                     {kind === 'Road' ? 'Removes the whole drawn road; use a clear section, not a crossing.' :
+                     kind === 'Roundabout' ? 'Removes the roundabout; its roads meet in an ordinary junction again.' :
                      kind === 'Zone' ? 'Removes the entire zoning designation; existing buildings are separate.' :
                      kind === 'Parking' ? 'Removes the selected parking lot and releases its footprint for redevelopment.' :
-                     kind === 'ActivePath' ? 'Removes the selected walking or cycling path, not nearby roads.' : 'Removes the selected building lot; households leave and the lot can redevelop if still zoned.'}
+                     kind === 'ActivePath' ? 'Removes the selected walking or cycling path, not nearby roads.' : 'Removes the selected building lot; households leave and the lot can redevelop if still zoned. Buildings you placed yourself do not come back.'}
                     {' '}Clicking applies demolition directly.
                 </div>
             </div>

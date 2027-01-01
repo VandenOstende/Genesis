@@ -7,7 +7,7 @@ const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core')
 const {vec3,vec4,mat4}=require('./modern-build/node_modules/gl-matrix');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','parking-e2e-'));
 const host=process.env.GENESIS_PARKING_TEST_HOST||'127.0.0.45', http=Number(process.env.GENESIS_PARKING_TEST_PORT||12857), address='http://'+host+':'+http+'/';
-const expectedSchema=process.env.GENESIS_SAVE_SCHEMA||'genesis-save-schema-9-parking', combined=/^genesis-save-schema-(10|11|12)-/.test(expectedSchema);
+const expectedSchema=process.env.GENESIS_SAVE_SCHEMA||'genesis-save-schema-9-parking', combined=/^genesis-save-schema-(10|11|12|13|14)-/.test(expectedSchema);
 const save=path.join(fixture,'test-city'), marker=path.join(save,'__cb_unclean');
 const exe=process.env.GENESIS_SERVER_EXE||path.join(root,'target','release','genesis.exe');
 const ui=process.env.GENESIS_TEST_DIST||path.join(root,'cb_browser_ui','target','parking-dist');

@@ -6,7 +6,7 @@ const root=process.env.GENESIS_JUNCTION_FIXTURE?fs.realpathSync(process.env.GENE
 assert(root.startsWith(target+path.sep), 'Use a disposable target fixture only');
 const host='127.0.0.75',port=12945,address=`http://${host}:${port}/`;
 assert(['before','after'].includes(mode));const save=path.join(root,'junction-boundary-proof-city-v1'),marker=path.join(save,'__cb_unclean');
-if(mode==='before')assert(!fs.existsSync(save));else assert(fs.existsSync(save)&&!fs.existsSync(marker)&&fs.readFileSync(path.join(save,'__cb_version.txt'),'utf8').trim()==='genesis-save-schema-12-mobility-grade-separated');
+if(mode==='before')assert(!fs.existsSync(save));else assert(fs.existsSync(save)&&!fs.existsSync(marker)&&fs.readFileSync(path.join(save,'__cb_version.txt'),'utf8').trim()==='genesis-save-schema-14-streets-and-transit');
 fs.cpSync(process.env.GENESIS_TEST_DIST||path.join(project,'cb_browser_ui','target','schema12-junction-dist'),path.join(root,'cb_browser_ui','dist'),{recursive:true});fs.cpSync(path.join(project,'modding'),path.join(root,'modding'),{recursive:true});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));const id=i=>`5b000000-0000-4000-8000-${String(i).padStart(12,'0')}`;
 let child,browser,page,serverLog='',serverExit=null,errors=[];

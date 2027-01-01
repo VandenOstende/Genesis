@@ -196,6 +196,10 @@ impl TimeID {
         world.send(self.as_raw(), MSG_Time_progress());
     }
     
+    pub fn run_ticks(self, remaining: u16, pause: u8, world: &mut World) {
+        world.send(self.as_raw(), MSG_Time_run_ticks(remaining, pause));
+    }
+    
     pub fn wake_up_in(self, remaining_ticks: Ticks, sleeper_id: SleeperID, world: &mut World) {
         world.send(self.as_raw(), MSG_Time_wake_up_in(remaining_ticks, sleeper_id));
     }
@@ -205,6 +209,8 @@ impl TimeID {
 struct MSG_Time_spawn(pub TimeID, );
 #[derive(Copy, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Time_progress();
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Time_run_ticks(pub u16, pub u8);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Time_wake_up_in(pub Ticks, pub SleeperID);
 
@@ -224,6 +230,12 @@ pub fn auto_setup(system: &mut ActorSystem) {
     system.add_handler::<Time, _, _>(
         |&MSG_Time_progress(), instance, world| {
             instance.progress(world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Time, _, _>(
+        |&MSG_Time_run_ticks(remaining, pause), instance, world| {
+            instance.run_ticks(remaining, pause, world); Fate::Live
         }, false
     );
     

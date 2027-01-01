@@ -3,7 +3,8 @@ import renderOrder from '../renderOrder';
 import { RenderLayer } from "../browser_utils/Utils";
 import * as propMeshes from './propMeshes';
 
-const MATERIALS = ["WhiteWall", "TiledRoof", "FlatRoof", "FieldWheat", "FieldRows", "FieldPlant", "FieldMeadow", "WoodenFence", "MetalFence", "LotAsphalt"];
+const MATERIALS = ["WhiteWall", "TiledRoof", "FlatRoof", "FieldWheat", "FieldRows", "FieldPlant", "FieldMeadow", "WoodenFence", "MetalFence", "LotAsphalt",
+    "BrickWall", "Water", "Sand", "PaintRed", "PaintBlue", "PaintYellow", "Glass", "Door", "PaintWhite", "Dark", "TreeTrunk", "TreeCanopy"];
 const PROP_TYPES = ["SmallWindow", "ShopWindowGlass", "ShopWindowBanner", "NarrowDoor", "WideDoor"];
 
 const initialRenderingState = {

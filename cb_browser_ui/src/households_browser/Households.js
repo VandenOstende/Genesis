@@ -21,6 +21,9 @@ export function Shapes(props) {
     if (state.uiMode != "inspection") {
         return null;
     } else {
+        // A demolished building has no window to unpin it with, so it no longer counts as pinned.
+        const { inspectedBuilding, buildingPositions } = state.households;
+        const pinned = state.households.inspectedBuildingPinned && !!buildingPositions[inspectedBuilding];
         return Object.keys(state.households.buildingShapes).map(buildingId => {
             const buildingShape = state.households.buildingShapes[buildingId];
 
@@ -35,11 +38,11 @@ export function Shapes(props) {
                 cursorActive="pointer"
                 onEvent={e => {
                     if (e.hover) {
-                        if (e.hover.now && !state.households.inspectedBuildingPinned) {
+                        if (e.hover.now && !pinned) {
                             setState(oldState => update(oldState, {
-                                households: { inspectedBuilding: { $set: buildingId } }
+                                households: { inspectedBuilding: { $set: buildingId }, inspectedBuildingPinned: { $set: false } }
                             }))
-                        } else if (e.hover.end && !state.households.inspectedBuildingPinned) {
+                        } else if (e.hover.end && !pinned) {
                             setState(oldState => update(oldState, {
                                 households: {
                                     inspectedBuilding: { $set: null },
@@ -47,7 +50,7 @@ export function Shapes(props) {
                                 }
                             }))
                         }
-                    } else if (e.drag && e.drag.end && !state.households.inspectedBuildingPinned) {
+                    } else if (e.drag && e.drag.end && !pinned) {
                         setState(oldState => update(oldState, {
                             households: { inspectedBuildingPinned: { $set: true } }
                         }))
@@ -118,7 +121,7 @@ class BuildingInfo extends React.Component {
                 : <>
                     <h1>{String(this.props.inspectedBuildingState.style).replace(/([a-z])([A-Z])/g, '$1 $2')}</h1>
                     {(this.props.inspectedBuildingState.households || []).length === 0
-                        ? <p className="cb-inspection-empty">No households assigned yet.</p>
+                        ? <p className="cb-inspection-empty">{this.props.inspectedBuildingState.placed ? "Placed by you. No staff or visitors yet." : "No households assigned yet."}</p>
                         : <div className="household-list">
                             {this.props.inspectedBuildingState.households.map(id => <div key={id} className="household">
                                 <h3>{fmtId(id)}</h3>

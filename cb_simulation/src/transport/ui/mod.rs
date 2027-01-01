@@ -22,6 +22,8 @@ pub struct CarRenderInfo {
     pub elevation: f32,
     pub trip: TripID,
     pub vehicle: Option<::parking_occupancy::VehicleID>,
+    /// Colour number of the line, for buses only.
+    pub bus: Option<u8>,
 }
 
 /// Live state from an actual intersection connector. No separate display timer.
@@ -89,6 +91,8 @@ impl Lane {
     pub(crate) fn car_info(&self) -> CVec<CarRenderInfo> {
         let mut cars_iter = self.microtraffic.cars.iter();
         let mut car_infos = CVec::with_capacity(self.microtraffic.cars.len());
+        if self.microtraffic.cars.is_empty() { return car_infos; }
+        let heights = self.construction.grade.profile(&self.construction.path);
         for (segment, distance_pair) in self.construction.path.segments_with_distances() {
             for car in
                 cars_iter.take_while_ref(|car| *car.position - distance_pair[0] < segment.length())
@@ -98,9 +102,9 @@ impl Lane {
                 car_infos.push(CarRenderInfo {
                     position: [position2d.x, position2d.y],
                     direction: [direction.x, direction.y],
-                    elevation: self.construction.grade.height_at(*car.position,self.construction.length),
+                    elevation: heights.height_at(*car.position),
                     trip: car.trip,
-                    vehicle: car.vehicle,
+                    vehicle: car.vehicle, bus: car.bus.map(|b| b.color),
                 })
             }
         }
@@ -152,16 +156,13 @@ pub fn lane_mesh(path: &LinePath) -> Mesh {
     Mesh::from_path_as_band(path, LANE_WIDTH, 0.0)
 }
 
-/// Native mesh elevation for the constrained straight-ramp profile. XY geometry
-/// and indices are unchanged. Existing ground meshes are returned bit-for-bit.
+/// Native mesh elevation. XY geometry and indices are unchanged. Existing ground
+/// meshes are returned bit-for-bit.
 pub fn elevate_mesh(mut mesh:Mesh, path:&LinePath, grade:super::lane::grade::LaneGrade)->Mesh {
     if grade.has_ground_frontage() { return mesh; }
-    let start=path.start();
-    let direction=path.start_direction();
-    let length=path.length();
+    let heights=grade.profile(path);
     for vertex in &mut mesh.vertices {
-        let station=(::descartes::P2::new(vertex.position[0],vertex.position[1])-start).dot(&direction);
-        vertex.position[2]+=grade.height_at(station,length);
+        vertex.position[2]+=heights.height_beside(path,::descartes::P2::new(vertex.position[0],vertex.position[1]));
     }
     mesh
 }
@@ -227,6 +228,8 @@ impl SwitchLane {
     pub(crate) fn car_info(&self) -> CVec<CarRenderInfo> {
         let mut cars_iter = self.microtraffic.cars.iter();
         let mut car_infos = CVec::with_capacity(self.microtraffic.cars.len());
+        if self.microtraffic.cars.is_empty() { return car_infos; }
+        let heights = self.construction.grade.profile(&self.construction.path);
         for (segment, distance_pair) in self.construction.path.segments_with_distances() {
             for car in
                 cars_iter.take_while_ref(|car| *car.position - distance_pair[0] < segment.length())
@@ -241,9 +244,9 @@ impl SwitchLane {
                 car_infos.push(CarRenderInfo {
                     position: [shifted_position2d.x, shifted_position2d.y],
                     direction: [rotated_direction.x, rotated_direction.y],
-                    elevation: self.construction.grade.height_at(*car.position,self.construction.length),
+                    elevation: heights.height_at(*car.position),
                     trip: car.trip,
-                    vehicle: car.vehicle,
+                    vehicle: car.vehicle, bus: car.bus.map(|b| b.color),
                 })
             }
         }
@@ -259,6 +262,7 @@ impl SwitchLane {
 pub fn on_build(lane: &Lane, world: &mut World) {
     if lane.construction.grade.has_ground_frontage() && !lane.connectivity.on_intersection {
         ::parking_occupancy::ParkingDirectoryID::local_first(world).register_lane(lane.id,lane.construction.path.clone(),lane.pathfinding.location,world);
+        ::transport::transit::TransitID::local_first(world).register_lane(lane.id,lane.construction.path.clone(),lane.pathfinding.location,world);
     }
     TransportUIID::global_broadcast(world).on_lane_constructed(
         lane.id.as_raw(),
@@ -286,6 +290,7 @@ pub fn on_build_switch(lane: &SwitchLane, world: &mut World) {
 pub fn on_unbuild(lane: &Lane, world: &mut World) {
     if lane.construction.grade.has_ground_frontage() && !lane.connectivity.on_intersection {
         ::parking_occupancy::ParkingDirectoryID::local_first(world).remove_lane(lane.id,world);
+        ::transport::transit::TransitID::local_first(world).remove_lane(lane.id,world);
     }
     TransportUIID::global_broadcast(world).on_lane_destructed(
         lane.id.as_raw(),

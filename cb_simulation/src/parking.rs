@@ -60,13 +60,16 @@ pub fn overlaps(a:&Area,b:&Area)->Result<bool,AreaError>{
     Ok(common.iter().any(|(area,_)| area.area().abs()>0.05))
 }
 
-pub fn road_area(intent:&::transport::transport_planning::RoadIntent)->Option<Area>{
-    // Exact paved footprint dimensions used by transport planner.
+/// Paved width left and right of the drawn line, as used by the transport planner.
+pub fn road_sides(intent:&::transport::transport_planning::RoadIntent)->(f32,f32){
     let c=intent.lane_config.normalized();
     let d=::dimensions::LANE_DISTANCE;
-    intent.path.resolve().0.map(|p|Band::new_asymmetric(p.to_line_path_with_max_angle(0.12),
-        f32::from(c.n_lanes_backward)*d+if c.n_lanes_backward>0{1.2*d}else{0.4*d},
-        f32::from(c.n_lanes_forward)*d+if c.n_lanes_forward>0{1.2*d}else{0.4*d}).as_area())
+    let side=|lanes:u8|f32::from(lanes)*d+if lanes>0{1.2*d}else{0.4*d};
+    (side(c.n_lanes_backward),side(c.n_lanes_forward))
+}
+pub fn road_area(intent:&::transport::transport_planning::RoadIntent)->Option<Area>{
+    let (left,right)=road_sides(intent);
+    intent.path.resolve().0.map(|p|Band::new_asymmetric(p.to_line_path_with_max_angle(0.12),left,right).as_area())
 }
 
 /// Visible outer road surface, excluding the extra reservation/shoulder

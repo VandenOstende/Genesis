@@ -83,10 +83,11 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
         for incoming_group in intersection.incoming.values_mut() {
             let n_lanes = incoming_group.len();
 
-            let has_inner_turn = intersection.outgoing.values().any(|outgoing_group| {
-                let role = role_between_groups(incoming_group, outgoing_group);
-                role.inner_turn || role.u_turn
-            });
+            // Turning back needs one lane only and takes none from the real turns.
+            let has_u_turn = intersection.outgoing.values()
+                .any(|outgoing_group| role_between_groups(incoming_group, outgoing_group).u_turn);
+            let has_inner_turn = intersection.outgoing.values()
+                .any(|outgoing_group| role_between_groups(incoming_group, outgoing_group).inner_turn);
             let has_straight = intersection
                 .outgoing
                 .values()
@@ -103,11 +104,11 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
                     (false, _, false) => (0, 0),
                     (true, false, false) => (n_lanes, 0),
                     (false, false, true) => (0, n_lanes),
-                    (true, false, true) => ((n_lanes / 2).max(1), (n_lanes / 2).max(1)),
+                    (true, false, true) => (((n_lanes + 1) / 2).max(1), (n_lanes / 2).max(1)),
                 };
 
             for (l, incoming_lane) in incoming_group.iter_mut().enumerate() {
-                if l == 0 && has_inner_turn {
+                if l == 0 && (has_inner_turn || has_u_turn) {
                     incoming_lane.role.u_turn = true;
                 }
                 if l < n_inner_turn_lanes {
@@ -125,10 +126,10 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
         for outgoing_group in intersection.outgoing.values_mut() {
             let n_lanes = outgoing_group.len();
 
-            let has_inner_turn = intersection.incoming.values().any(|incoming_group| {
-                let role = role_between_groups(incoming_group, outgoing_group);
-                role.inner_turn || role.u_turn
-            });
+            let has_u_turn = intersection.incoming.values()
+                .any(|incoming_group| role_between_groups(incoming_group, outgoing_group).u_turn);
+            let has_inner_turn = intersection.incoming.values()
+                .any(|incoming_group| role_between_groups(incoming_group, outgoing_group).inner_turn);
             let has_straight = intersection
                 .incoming
                 .values()
@@ -145,11 +146,11 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
                     (false, _, false) => (0, 0),
                     (true, false, false) => (n_lanes, 0),
                     (false, false, true) => (0, n_lanes),
-                    (true, false, true) => ((n_lanes / 2).max(1), (n_lanes / 2).max(1)),
+                    (true, false, true) => (((n_lanes + 1) / 2).max(1), (n_lanes / 2).max(1)),
                 };
 
             for (l, outgoing_lane) in outgoing_group.iter_mut().enumerate() {
-                if l == 0 && has_inner_turn {
+                if l == 0 && (has_inner_turn || has_u_turn) {
                     outgoing_lane.role.u_turn = true;
                 }
                 if l < n_inner_turn_lanes {

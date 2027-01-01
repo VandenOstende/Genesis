@@ -203,6 +203,10 @@ pub fn calculate_prototypes(
                     .into_iter()
                     .find(|(area, _pieces)| area.contains(lot.center_point()));
 
+                if let BuildingStyle::Plotted(_) = building_style {
+                    ::land_use::buildings::plotted::guard(gesture_id, lot, maybe_main_area_with_pieces.as_ref().map(|(area, _)| area), history)?;
+                }
+
                 if let Some((main_area, main_area_pieces)) = maybe_main_area_with_pieces {
                     let mut influenced_id = PrototypeID::from_influences(gesture_id);
                     influenced_id = influenced_id.add_influences(step_id);

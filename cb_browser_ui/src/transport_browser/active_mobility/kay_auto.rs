@@ -80,7 +80,7 @@ impl Into<ActiveMobilityUIID> for BrowserActiveMobilityUIID {
 #[allow(unused_variables)]
 #[allow(unused_mut)]
 pub fn auto_setup(system: &mut ActorSystem) {
-
+    
     FrameListenerID::register_implementor::<BrowserActiveMobilityUI>(system);
     ActiveMobilityUIID::register_implementor::<BrowserActiveMobilityUI>(system);
     system.add_spawner::<BrowserActiveMobilityUI, _, _>(
