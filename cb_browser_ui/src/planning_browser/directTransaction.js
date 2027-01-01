@@ -54,6 +54,7 @@ export class DirectTransaction {
         if(intent?.Roundabout) {
             try {const site=this.api.roundabout_visual(id,intent,masterEntries(this.master));this.reason=site?.reason||null;return site?.valid===true;} catch(_){return false;}
         }
+        if(intent?.BusLine) {this.reason=this.busLineProblem(intent.BusLine.stops);return !this.reason;}
         const points=intent?.Road?.path?.corners || intent?.ActivePath?.path?.corners || intent?.Zone?.boundary?.corners || intent?.Parking?.corners?.map(position=>({position}));
         const minimum=intent?.Road||intent?.ActivePath?2:3;
         if(!points || points.length<minimum || !points.every(p=>p.position?.every(Number.isFinite))) return false;
@@ -77,6 +78,17 @@ export class DirectTransaction {
             if(area<1) return false;
         }
         try { return !this.api.bulldozer_area || !!this.api.bulldozer_area(intent); } catch(_) { return false; }
+    }
+    // Also used while drawing: why these stops cannot form a line yet.
+    busLineProblem(stops) {
+        const snap=this.api.snap_bus_stop;
+        if(!stops||stops.length<2)return 'A bus line needs at least two stops.';
+        if(stops.length>24)return 'A bus line can have at most 24 stops.';
+        const places=stops.map(s=>s.every(Number.isFinite)&&snap?snap(s):null);
+        if(places.some((p,i)=>!p||Math.hypot(p[0][0]-stops[i][0],p[0][1]-stops[i][1])>1.5))return 'A stop is no longer beside a road.';
+        // Stops on both sides of one road may face each other.
+        if(places.some((p,i)=>{const n=places[(i+1)%places.length];return p[1][0]*n[1][0]+p[1][1]*n[1][1]>0&&Math.hypot(p[0][0]-n[0][0],p[0][1]-n[0][1])<30;}))return 'Stops that follow each other on the same side must be at least 30 m apart.';
+        return null;
     }
     ready(projectId) {
         return !this.saving && this.phase==='ready' && this.id===projectId &&

@@ -12,7 +12,8 @@ import { BulldozerTool } from './BulldozerTool';
 import { ParkingLayers } from './ParkingLayers';
 import { ActivePathLayers } from './ActivePathLayers';
 import { RoundaboutTool } from './RoundaboutTool';
-export type PlanningMode = 'roads' | 'zoning' | 'parking' | 'roundabout' | 'bulldozer' | 'paths' | null;
+import { BusLineTool } from './BusLineTool';
+export type PlanningMode = 'roads' | 'zoning' | 'parking' | 'roundabout' | 'bulldozer' | 'paths' | 'buses' | null;
 import update from 'immutability-helper';
 import uuid from '../uuid';
 import { DirectTransaction } from './directTransaction';
@@ -159,11 +160,11 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
         <ParkingLayers state={state} projectId={currentProject} active={planningMode==='parking'} />
         <ActivePathLayers state={state} projectId={currentProject} active={planningMode==='paths'} />
         {isReady && <>
-            {planningMode !== "bulldozer" && planningMode !== "roundabout" && <ControlPoints {...{ state, setState, currentProject, planningMode, setEditedGesture, setAddToEnd, tx }} editedGesture={editedGesture || ((planningMode === "roads" || planningMode === "paths") && !roadEdit)} />}
+            {planningMode !== "bulldozer" && planningMode !== "roundabout" && planningMode !== "buses" && <ControlPoints {...{ state, setState, currentProject, planningMode, setEditedGesture, setAddToEnd, tx }} editedGesture={editedGesture || ((planningMode === "roads" || planningMode === "paths") && !roadEdit)} />}
 
             {!editedGesture && roadEdit && planningMode === "roads" && <RoadInteractables {...{ state, currentProject, tx }} />}
 
-            {planningMode !== "bulldozer" && planningMode !== "roundabout" && <GestureCanvas
+            {planningMode !== "bulldozer" && planningMode !== "roundabout" && planningMode !== "buses" && <GestureCanvas
                 key={currentProject}
                 tx={tx}
                 state={state}
@@ -178,6 +179,8 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
                 active={planningMode === "bulldozer"} latestMode={latestMode} tx={tx} kind={bulldozerKind} setKind={setBulldozerKind} onRoundaboutRemoved={roundaboutChanged} />
             {planningMode === "roundabout" && <RoundaboutTool state={state} projectId={currentProject} tx={tx}
                 changes={roundaboutChanges} setChanges={setRoundaboutChanges} onBuilt={id=>roundaboutChanged(id,null)} />}
+
+            {planningMode === "buses" && <BusLineTool state={state} projectId={currentProject} tx={tx} />}
 
             {planningMode === "roads" && (editedGesture||roadEdit) && <RoadPlanningLayers state={state} />}
             {planningMode === "zoning" && <ZonePlanningLayers state={state} />}

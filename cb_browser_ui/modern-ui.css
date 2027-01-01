@@ -257,6 +257,14 @@ body,button,input,textarea,select,.ant-tabs,.ant-input,.ant-btn,.ant-select,.ant
 #tools-root #roundabout-tools .cb-bulldozer-row strong {color:#bceee1;}
 #tools-root #roundabout-tools .cb-bulldozer-row button:disabled {opacity:.42;cursor:not-allowed}
 #tools-root #roundabout-tools [data-valid=false] {color:#ffb9a8;}
+#tools-root #buses .button-icon { background-image:url('./src/planning_browser/bus-icon.svg'); }
+#tools-root #bus-tools { border-top-color:#416877;max-width:680px; }
+#tools-root #bus-tools .cb-bulldozer-row strong {color:#bceee1;}
+#tools-root #bus-tools .cb-bulldozer-row button:disabled {opacity:.42;cursor:not-allowed}
+#tools-root #bus-tools [data-valid=false] {color:#ffb9a8;}
+#tools-root #bus-tools .cb-bus-line { margin-top:5px; padding-left:7px; border-left:4px solid #fff; }
+#tools-root #bus-tools .cb-bus-line b { margin-right:10px; }
+#tools-root #bus-tools .cb-bus-lines { max-height:150px; overflow-y:auto; }
 
 #tools-root #paths .button-icon { background-image:url('./src/planning_browser/paths-icon.svg'); }
 

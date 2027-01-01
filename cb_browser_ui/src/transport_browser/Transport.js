@@ -5,6 +5,7 @@ import { mast, gantryMast, mastExtension, crossarm, backplate, head, hoods, redL
 import { RenderLayer } from '../browser_utils/Utils';
 import React from 'react';
 import {meshes as activeMeshes,buildActiveInstances} from './activeMobilityMesh';
+import {meshes as busMeshes,buildBusInstances,buildStopInstances,lineStops} from './busMesh';
 import {trafficScale,scaledMesh} from './trafficScale';
 
 export const initialState = {
@@ -41,6 +42,8 @@ export const initialState = {
         carInstances: [],
         parkedCarInstances: [],
         activeMobility: [],
+        busInstances: [],
+        transit: {lines: [], people: []},
         signalStates: [],
         signalApproaches: []
     },
@@ -60,9 +63,12 @@ export function Layers(props) {
     const { state } = props
     const meshes = state.transport.rendering.staticMeshes;
     const signals = buildSignalInstances(state.transport.rendering.signalStates,state.transport.rendering.signalApproaches);
-    const activeInstances=buildActiveInstances(state.transport.rendering.activeMobility);
+    const activeInstances=buildActiveInstances([...state.transport.rendering.activeMobility,...state.transport.rendering.transit.people]);
+    const buses=buildBusInstances(state.transport.rendering.busInstances);
+    const busStops=buildStopInstances(lineStops(state.transport.rendering.transit));
     const scaleOf=kind=>trafficScale(kind,state.camera.distance,window.innerHeight,state.settings.camera.verticalFov);
     const activeScale={walk:scaleOf('walk'),bike:scaleOf('bicycle')};
+    const busScale=scaleOf('bus'),stopScale=scaleOf('busStop');
     const visibleCar=scaledMesh(meshes.car,scaleOf('car'));
     const structureMode=state.transport.rendering.structureAsphaltGroups.size+state.transport.rendering.structureGravelGroups.size+state.transport.rendering.structureDirtGroups.size>0;
     const context=state.planning.master.gestures;
@@ -148,6 +154,9 @@ export function Layers(props) {
                 mesh: visibleCar,
                 instances: state.transport.rendering.carInstances
             },...(state.settings.rendering.parkedCars?[{mesh:visibleCar,instances:state.transport.rendering.parkedCarInstances}]:[])]} />,
+        <RenderLayer renderOrder={renderOrder.cars+.5} decal={false} batches={[
+            ...['body','dark','roof'].map(part=>({mesh:scaledMesh(busMeshes[part],busScale),instances:buses[part]})),
+            ...['pole','sign'].map(part=>({mesh:scaledMesh(busMeshes[part],stopScale),instances:busStops[part]}))]}/>,
         <RenderLayer renderOrder={renderOrder.cars+1} decal={false} batches={Object.entries(activeMeshes).map(([key,mesh])=>({mesh:scaledMesh(mesh,key.startsWith('walk')?activeScale.walk:activeScale.bike),instances:activeInstances[key]}))} />
     ];
 }

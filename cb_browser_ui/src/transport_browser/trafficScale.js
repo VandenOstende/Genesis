@@ -6,7 +6,9 @@
 const LIMITS=Object.freeze({
     walk:{size:0.64,minPixels:7,max:4},
     bicycle:{size:1.5,minPixels:9,max:3},
-    car:{size:4.5,minPixels:12,max:2}
+    car:{size:4.5,minPixels:12,max:2},
+    bus:{size:10,minPixels:20,max:2},
+    busStop:{size:0.7,minPixels:7,max:5}
 });
 const STEP=1.1;
 function pixelsPerMetre(distance,viewportHeight,verticalFov){

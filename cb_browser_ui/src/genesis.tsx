@@ -59,7 +59,7 @@ import colors from './colors';
 
 declare module '../target/wasm32-unknown-unknown/release/cb_browser_ui' {
     type Gesture = { intent: Intent };
-    type Intent = { Road?: { path: EditArcLinePath, vertical?: "Ground" | "Bridge" | "Tunnel", lane_config: { n_lanes_forward: number, n_lanes_backward: number, surface: "Asphalt" | "Gravel" | "Dirt" } }, Zone?: { boundary: EditArcLinePath }, Parking?: { corners: [number,number][] }, Roundabout?: { center: [number,number], radius: number } };
+    type Intent = { Road?: { path: EditArcLinePath, vertical?: "Ground" | "Bridge" | "Tunnel", lane_config: { n_lanes_forward: number, n_lanes_backward: number, surface: "Asphalt" | "Gravel" | "Dirt" } }, Zone?: { boundary: EditArcLinePath }, Parking?: { corners: [number,number][] }, Roundabout?: { center: [number,number], radius: number }, BusLine?: { stops: [number,number][], buses: number } };
     type EditArcLinePath = { corners: { position: [number, number] }[] };
 
     export default interface CBRustAPI {
