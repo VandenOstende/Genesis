@@ -1,6 +1,5 @@
 #![recursion_limit = "256"]
 // TODO: remove once https://github.com/rust-lang/rust/issues/54726 is resolved
-#![feature(custom_inner_attributes)]
 
 #[macro_use]
 extern crate stdweb;
@@ -33,6 +32,7 @@ pub mod transport_browser;
 pub mod land_use_browser;
 pub mod vegetation_browser;
 pub mod browser_utils;
+mod mesh_batcher;
 
 // TODO: not thread safe for now
 static mut SYSTEM: *mut ActorSystem = 0 as *mut ActorSystem;
@@ -40,12 +40,12 @@ static mut SYSTEM: *mut ActorSystem = 0 as *mut ActorSystem;
 #[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
 pub fn start() {
     panic::set_hook(Box::new(|info| {
-        js! {
+        js! { @(no_return)
             throw new Error("Rust WASM error: " + @{info.to_string()});
         }
     }));
 
-    js! { console.log("Before setup") }
+    js! { @(no_return) console.log("Before setup") }
 
     let server_host = js! {
         return window.location.hostname;
@@ -81,7 +81,7 @@ pub fn start() {
     households_browser::setup(&mut system);
     vegetation_browser::setup(&mut system);
 
-    js! {
+    js! { @(no_return)
         window.cbTypeIdMapping = @{Serde(system.get_actor_type_id_to_name_mapping())}
     }
 
@@ -97,7 +97,7 @@ pub fn start() {
 
     system.process_all_messages();
 
-    js! { console.log("After setup") }
+    js! { @(no_return) console.log("After setup") }
 
     let mut main_loop = MainLoop { skip_turns: 0 };
 
@@ -128,7 +128,7 @@ impl MainLoop {
             system.process_all_messages();
         }
 
-        js! {
+        js! { @(no_return)
             window.cbReactApp.boundSetState(oldState => update(oldState, {
                 system: {
                     networkingTurns: {"$set": @{Serde(system.networking_debug_all_n_turns())}},

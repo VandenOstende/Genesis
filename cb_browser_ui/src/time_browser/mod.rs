@@ -35,7 +35,7 @@ impl FrameListener for BrowserTimeUI {
 
 impl TimeUI for BrowserTimeUI {
     fn on_time_info(&mut self, current_instant: Instant, speed: u16, _world: &mut World) {
-        js! {
+        js! { @(no_return)
             window.cbReactApp.boundSetState(oldState => update(oldState, {
                 time: {
                     ticks: {"$set": @{current_instant.ticks() as u32}},

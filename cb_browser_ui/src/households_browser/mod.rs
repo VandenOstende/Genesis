@@ -59,7 +59,7 @@ impl HouseholdUI for BrowserHouseholdUI {
             ref other => other.clone(),
         };
 
-        js! {
+        js! { @(no_return)
             window.cbReactApp.boundSetState(oldState => update(oldState, {
                 households: {
                     householdInfo: {

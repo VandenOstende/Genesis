@@ -1,5 +1,4 @@
 //! This is all auto-generated. Do not touch.
-#![rustfmt::skip]
 #[allow(unused_imports)]
 use kay::{ActorSystem, TypedID, RawID, Fate, Actor, TraitIDFrom, ActorOrActorTrait};
 #[allow(unused_imports)]
@@ -54,6 +53,10 @@ impl LinkID {
         world.send(self.as_raw(), MSG_Link_after_route_forgotten(forgotten_route));
     }
     
+    pub fn on_native_location_changed(self, world: &mut World) {
+        world.send(self.as_raw(), MSG_Link_on_native_location_changed());
+    }
+    
     pub fn pathfinding_tick(self, world: &mut World) {
         world.send(self.as_raw(), MSG_Link_pathfinding_tick());
     }
@@ -89,6 +92,7 @@ impl LinkID {
     pub fn register_trait(system: &mut ActorSystem) {
         system.register_trait::<LinkRepresentative>();
         system.register_trait_message::<MSG_Link_after_route_forgotten>();
+        system.register_trait_message::<MSG_Link_on_native_location_changed>();
         system.register_trait_message::<MSG_Link_pathfinding_tick>();
         system.register_trait_message::<MSG_Link_query_routes>();
         system.register_trait_message::<MSG_Link_on_routes>();
@@ -104,6 +108,12 @@ impl LinkID {
         system.add_handler::<Act, _, _>(
             |&MSG_Link_after_route_forgotten(forgotten_route), instance, world| {
                 instance.after_route_forgotten(forgotten_route, world); Fate::Live
+            }, false
+        );
+        
+        system.add_handler::<Act, _, _>(
+            |&MSG_Link_on_native_location_changed(), instance, world| {
+                instance.on_native_location_changed(world); Fate::Live
             }, false
         );
         
@@ -159,6 +169,8 @@ impl LinkID {
 
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Link_after_route_forgotten(pub Location);
+#[derive(Copy, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Link_on_native_location_changed();
 #[derive(Copy, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Link_pathfinding_tick();
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
@@ -242,6 +254,72 @@ impl AttacheeID {
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Attachee_location_changed(pub Option < Location >, pub Option < Location >);
 #[derive(Serialize, Deserialize)] #[serde(transparent)]
+pub struct ActiveAccessRequesterID {
+    _raw_id: RawID
+}
+
+impl Copy for ActiveAccessRequesterID {}
+impl Clone for ActiveAccessRequesterID { fn clone(&self) -> Self { *self } }
+impl ::std::fmt::Debug for ActiveAccessRequesterID {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter) -> ::std::fmt::Result {
+        write!(f, "ActiveAccessRequesterID({:?})", self._raw_id)
+    }
+}
+impl ::std::hash::Hash for ActiveAccessRequesterID {
+    fn hash<H: ::std::hash::Hasher>(&self, state: &mut H) {
+        self._raw_id.hash(state);
+    }
+}
+impl PartialEq for ActiveAccessRequesterID {
+    fn eq(&self, other: &ActiveAccessRequesterID) -> bool {
+        self._raw_id == other._raw_id
+    }
+}
+impl Eq for ActiveAccessRequesterID {}
+
+pub struct ActiveAccessRequesterRepresentative;
+
+impl ActorOrActorTrait for ActiveAccessRequesterRepresentative {
+    type ID = ActiveAccessRequesterID;
+}
+
+impl TypedID for ActiveAccessRequesterID {
+    type Target = ActiveAccessRequesterRepresentative;
+
+    fn from_raw(id: RawID) -> Self {
+        ActiveAccessRequesterID { _raw_id: id }
+    }
+
+    fn as_raw(&self) -> RawID {
+        self._raw_id
+    }
+}
+
+impl<Act: Actor + ActiveAccessRequester> TraitIDFrom<Act> for ActiveAccessRequesterID {}
+
+impl ActiveAccessRequesterID {
+    pub fn active_access_resolved(self, rough_location: RoughLocationID, access: compact :: COption < :: transport :: active_routing :: ActiveAccess >, world: &mut World) {
+        world.send(self.as_raw(), MSG_ActiveAccessRequester_active_access_resolved(rough_location, access));
+    }
+
+    pub fn register_trait(system: &mut ActorSystem) {
+        system.register_trait::<ActiveAccessRequesterRepresentative>();
+        system.register_trait_message::<MSG_ActiveAccessRequester_active_access_resolved>();
+    }
+
+    pub fn register_implementor<Act: Actor + ActiveAccessRequester>(system: &mut ActorSystem) {
+        system.register_implementor::<Act, ActiveAccessRequesterRepresentative>();
+        system.add_handler::<Act, _, _>(
+            |&MSG_ActiveAccessRequester_active_access_resolved(rough_location, ref access), instance, world| {
+                instance.active_access_resolved(rough_location, access, world); Fate::Live
+            }, false
+        );
+    }
+}
+
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_ActiveAccessRequester_active_access_resolved(pub RoughLocationID, pub compact :: COption < :: transport :: active_routing :: ActiveAccess >);
+#[derive(Serialize, Deserialize)] #[serde(transparent)]
 pub struct RoughLocationID {
     _raw_id: RawID
 }
@@ -286,6 +364,10 @@ impl TypedID for RoughLocationID {
 impl<Act: Actor + RoughLocation> TraitIDFrom<Act> for RoughLocationID {}
 
 impl RoughLocationID {
+    pub fn resolve_as_active_access(self, requester: ActiveAccessRequesterID, rough_location: RoughLocationID, world: &mut World) {
+        world.send(self.as_raw(), MSG_RoughLocation_resolve_as_active_access(requester, rough_location));
+    }
+    
     pub fn resolve_as_location(self, requester: LocationRequesterID, rough_location: RoughLocationID, instant: Instant, world: &mut World) {
         world.send(self.as_raw(), MSG_RoughLocation_resolve_as_location(requester, rough_location, instant));
     }
@@ -296,12 +378,19 @@ impl RoughLocationID {
 
     pub fn register_trait(system: &mut ActorSystem) {
         system.register_trait::<RoughLocationRepresentative>();
+        system.register_trait_message::<MSG_RoughLocation_resolve_as_active_access>();
         system.register_trait_message::<MSG_RoughLocation_resolve_as_location>();
         system.register_trait_message::<MSG_RoughLocation_resolve_as_position>();
     }
 
     pub fn register_implementor<Act: Actor + RoughLocation>(system: &mut ActorSystem) {
         system.register_implementor::<Act, RoughLocationRepresentative>();
+        system.add_handler::<Act, _, _>(
+            |&MSG_RoughLocation_resolve_as_active_access(requester, rough_location), instance, world| {
+                instance.resolve_as_active_access(requester, rough_location, world); Fate::Live
+            }, false
+        );
+        
         system.add_handler::<Act, _, _>(
             |&MSG_RoughLocation_resolve_as_location(requester, rough_location, instant), instance, world| {
                 instance.resolve_as_location(requester, rough_location, instant, world); Fate::Live
@@ -316,6 +405,8 @@ impl RoughLocationID {
     }
 }
 
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_RoughLocation_resolve_as_active_access(pub ActiveAccessRequesterID, pub RoughLocationID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_RoughLocation_resolve_as_location(pub LocationRequesterID, pub RoughLocationID, pub Instant);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
@@ -526,6 +617,7 @@ struct MSG_DistanceRequester_on_distance(pub Option < f32 >);
 pub fn auto_setup(system: &mut ActorSystem) {
     LinkID::register_trait(system);
     AttacheeID::register_trait(system);
+    ActiveAccessRequesterID::register_trait(system);
     RoughLocationID::register_trait(system);
     LocationRequesterID::register_trait(system);
     PositionRequesterID::register_trait(system);

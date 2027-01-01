@@ -52,8 +52,10 @@ impl BuildingStyle {
         match (self, land_use) {
             (BuildingStyle::FamilyHouse, LandUse::Residential) => true,
             (BuildingStyle::GroceryShop, LandUse::Commercial) => true,
-            (BuildingStyle::Mill, LandUse::Commercial) => true,
-            (BuildingStyle::Bakery, LandUse::Commercial) => true,
+            // Existing production households may develop on industrial land as
+            // well as commercial land; shops and dwellings retain their zoning.
+            (BuildingStyle::Mill, LandUse::Commercial) | (BuildingStyle::Mill, LandUse::Industrial) => true,
+            (BuildingStyle::Bakery, LandUse::Commercial) | (BuildingStyle::Bakery, LandUse::Industrial) => true,
             (BuildingStyle::Field, LandUse::Agricultural) => true,
             _ => false,
         }
@@ -127,6 +129,9 @@ impl Building {
 
     pub fn add_household(&mut self, household: HouseholdID, unit: UnitIdx, world: &mut World) {
         self.units[unit.0].0 = Some(household);
+        if ::economy::demand_trace::enabled() {
+            eprintln!("DEMAND|occupy|{:?}|{:?}|{:?}", household.as_raw(), self.id.as_raw(), self.style);
+        }
         // Refresh appearance
         rendering::on_destroy(self.id, world);
         rendering::on_add(self.id, &self.lot, self.all_households(), self.style, world);
@@ -139,6 +144,9 @@ impl Building {
             .position(|&Unit(user, _)| user == Some(household))
             .expect("Tried to remove a household not in the building");
         self.units[position].0 = None;
+        if ::economy::demand_trace::enabled() {
+            eprintln!("DEMAND|vacate|{:?}", household.as_raw());
+        }
 
         if self.being_destroyed_for.is_some() && self.all_households().is_empty() {
             self.id.finally_destroy(world);
@@ -288,6 +296,11 @@ impl RoughLocation for Building {
     fn resolve(&self) -> RoughLocationResolve {
         RoughLocationResolve::Done(self.location, self.lot.center_point())
     }
+    fn active_access(&self)->::transport::pathfinding::ActiveAccessResolve {
+        use transport::pathfinding::ActiveAccessResolve;
+        if self.style==BuildingStyle::NeighboringTownConnection||self.being_destroyed_for.is_some(){ActiveAccessResolve::Done(None)}
+        else{ActiveAccessResolve::Done(Some(::transport::active_routing::ActiveAccess{building:self.id,lot:self.lot.area.clone()}))}
+    }
 }
 
 const FAMILIES_PER_NEIGHBORING_TOWN: usize = 5;
@@ -330,3 +343,21 @@ pub fn spawn(world: &mut World) {
 
 mod kay_auto;
 pub use self::kay_auto::*;
+
+
+#[cfg(test)]
+mod industrial_zoning_tests {
+    use super::{BuildingStyle, LandUse};
+    #[test]
+    fn real_production_households_can_use_industrial_lots() {
+        for style in [BuildingStyle::Mill, BuildingStyle::Bakery].iter() {
+            assert!(style.can_appear_in(LandUse::Industrial));
+            assert!(style.can_appear_in(LandUse::Commercial));
+            assert!(!style.can_appear_in(LandUse::Residential));
+        }
+        assert!(!BuildingStyle::FamilyHouse.can_appear_in(LandUse::Industrial));
+        assert!(!BuildingStyle::GroceryShop.can_appear_in(LandUse::Industrial));
+        assert!(!BuildingStyle::Field.can_appear_in(LandUse::Industrial));
+        assert!(BuildingStyle::Field.can_appear_in(LandUse::Agricultural));
+    }
+}

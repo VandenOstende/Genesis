@@ -7,15 +7,22 @@ extern crate rust_embed_flag;
 extern crate ctrlc;
 
 const VERSION: &str = include_str!("../.version");
+// Storage layout changed: never open old mmap saves with the new actor schema.
+const SAVE_VERSION: &str = "citybound-save-schema-12-mobility-grade-separated";
 
 mod init;
 mod browser_ui_server;
+mod save_guard;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 fn main() {
-    let (network_config, city_folder) = init::match_cmd_line_args(VERSION);
+    let (network_config, city_folder, run_for_seconds, managed_stdin) = init::match_cmd_line_args(VERSION);
+    let guard = match save_guard::SaveGuard::acquire(std::path::Path::new(&city_folder), SAVE_VERSION) {
+        Ok(guard) => guard,
+        Err(error) => { eprintln!("City not opened: {}", error); std::process::exit(2); }
+    };
 
     init::print_start_message(VERSION, &network_config);
 
@@ -28,25 +35,34 @@ fn main() {
     })
     .expect("Error setting Ctrl-C handler");
 
+    // Opt-in launcher protocol. EOF also stops a managed server cleanly if the
+    // parent process disappears; ordinary console launches keep Ctrl-C behavior.
+    if managed_stdin {
+        let managed_running = running.clone();
+        ::std::thread::spawn(move || {
+            use std::io::{BufRead, stdin};
+            let input = stdin();
+            let mut reader = input.lock();
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) if line.trim() == "stop" => break,
+                    Ok(_) => {}
+                }
+            }
+            managed_running.store(false, Ordering::SeqCst);
+        });
+    }
+
     let network_config_2 = network_config.clone();
     ::std::thread::spawn(move || {
         browser_ui_server::start_browser_ui_server(VERSION, network_config_2);
     });
 
     init::ensure_crossplatform_proper_thread(move || {
-        let version_file_path = ::std::path::PathBuf::from(&city_folder).join("__cb_version.txt");
-        let savegame_exists = if let Ok(version) = std::fs::read_to_string(&version_file_path) {
-            println!("Loading from savegame {}...", &city_folder);
-            if version != VERSION {
-                println!("POTENTIALLY INCOMPATIBLE SAVEGAME!")
-            }
-            true
-        } else {
-            println!("Savegame folder {} not found, creating...", city_folder);
-            std::fs::create_dir_all(&city_folder).expect("Couldn't create savegame folder.");
-            ::std::fs::write(version_file_path, VERSION).expect("Could not write savegame version");
-            false
-        };
+        let savegame_exists = guard.exists;
+        println!("{} city {}...", if savegame_exists { "Loading" } else { "Creating" }, city_folder);
 
         let mut system = Box::new(cb_simulation::kay::ActorSystem::new_mmap_persisted(
             cb_simulation::kay::Networking::new(
@@ -62,6 +78,12 @@ fn main() {
         init::set_error_hook();
 
         cb_simulation::setup_common(&mut system);
+        if savegame_exists {
+            if let Err(actor_type) = system.validate_compact_state() {
+                eprintln!("City not opened: saved actor state is not compact ({}). Preserve the files and restore a verified clean backup.", actor_type);
+                std::process::exit(2);
+            }
+        }
         system.networking_connect();
 
         let world = &mut system.world();
@@ -71,17 +93,16 @@ fn main() {
         } else {
             cb_simulation::spawn_for_server(world)
         };
-        println!(
-            "Simulation running.\n(You can stop this process at any point and the savegame should \
-             be fine)"
-        );
-
         system.process_all_messages();
+        if system.panic_happened { panic!("City initialization failed"); }
+        guard.initialized(SAVE_VERSION).expect("Could not write savegame version");
+        println!("Simulation running. Press Ctrl-C for clean shutdown.");
+        let started = std::time::Instant::now();
 
         let mut frame_counter = init::FrameCounter::new();
         let mut skip_turns = 0;
 
-        while running.load(Ordering::SeqCst) {
+        while running.load(Ordering::SeqCst) && !system.panic_happened && run_for_seconds.map_or(true, |seconds| started.elapsed() < std::time::Duration::from_secs(seconds)) {
             frame_counter.start_frame();
 
             system.process_all_messages();
@@ -105,5 +126,9 @@ fn main() {
 
             frame_counter.sleep_if_faster_than(120);
         }
+        if system.panic_happened { panic!("Simulation failed; city marked unclean."); }
+        drop(system);
+        guard.finish().expect("Could not mark clean shutdown");
+        println!("City closed cleanly.");
     });
 }

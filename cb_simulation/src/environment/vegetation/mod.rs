@@ -115,6 +115,9 @@ pub fn calculate_prototypes(
                 kind: CBPrototypeKind::Road(RoadPrototype::PavedArea(ref area)),
                 ..
             } => constructed_areas.push(area.clone()),
+            Prototype {kind:CBPrototypeKind::Road(RoadPrototype::StructureReservation(ref area)),..} => constructed_areas.push(area.clone()),
+            Prototype {kind:CBPrototypeKind::Parking(ref parking),..} => {constructed_areas.push(parking.area.clone());constructed_areas.extend(parking.apron.iter().cloned());},
+            Prototype {kind: CBPrototypeKind::ActivePath(ref path), ..} => constructed_areas.push(path.area.clone()),
             Prototype {
                 kind:
                     CBPrototypeKind::Lot(LotPrototype {

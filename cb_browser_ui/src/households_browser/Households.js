@@ -87,16 +87,16 @@ class BuildingInfo extends React.Component {
         this.refresh = () => {
             cbRustBrowser.get_building_info(this.props.inspectedBuilding);
             if (this.props.inspectedBuildingState) {
-                for (let householdId of this.props.inspectedBuildingState.households) {
+                for (let householdId of (this.props.inspectedBuildingState.households || [])) {
                     cbRustBrowser.get_household_info(householdId);
                 }
             }
         }
     }
 
-    componentWillMount() {
+    componentDidMount() {
         this.refresh();
-        this.refreshInterval = setInterval(this.refresh, 30);
+        this.refreshInterval = setInterval(this.refresh, 250);
     }
 
     componentWillUnmount() {
@@ -112,16 +112,22 @@ class BuildingInfo extends React.Component {
                 maxHeight: `calc(${this.props.buildingPosition2d[1]}px - 30px)`
             }}>
             <p>{fmtId(this.props.inspectedBuilding)}</p>
-            {this.props.pinned && <a className="close-window" onClick={this.props.closeWindow}>×</a>}
-            {this.props.inspectedBuildingState && [
-                <h1>{this.props.inspectedBuildingState.style}</h1>,
-                <div className="household-list">
-                    {this.props.inspectedBuildingState.households.map(id => <div className="household">{[
-                        <h3>{fmtId(id)}</h3>,
-                        this.props.householdInfo[id] && <HouseholdInfo core={this.props.householdInfo[id].core} id={id} here={this.props.inspectedBuilding} />
-                    ]}</div>)}
-                </div>
-            ]}
+            {this.props.pinned && <button type="button" className="close-window" aria-label="Close building inspector" onClick={this.props.closeWindow}>×</button>}
+            {!this.props.inspectedBuildingState
+                ? <p className="cb-inspection-empty" aria-live="polite">Loading building details...</p>
+                : <>
+                    <h1>{String(this.props.inspectedBuildingState.style).replace(/([a-z])([A-Z])/g, '$1 $2')}</h1>
+                    {(this.props.inspectedBuildingState.households || []).length === 0
+                        ? <p className="cb-inspection-empty">No households assigned yet.</p>
+                        : <div className="household-list">
+                            {this.props.inspectedBuildingState.households.map(id => <div key={id} className="household">
+                                <h3>{fmtId(id)}</h3>
+                                {this.props.householdInfo[id]
+                                    ? <HouseholdInfo core={this.props.householdInfo[id].core} id={id} here={this.props.inspectedBuilding} />
+                                    : <p className="cb-inspection-empty">Loading household details...</p>}
+                            </div>)}
+                        </div>}
+                </>}
         </div>;
     }
 }

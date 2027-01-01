@@ -1,13 +1,10 @@
 // TODO: remove once https://github.com/rust-lang/rust/issues/54726 is resolved
-#![feature(custom_inner_attributes)]
 extern crate rand;
 extern crate fnv;
 extern crate uuid;
 extern crate arrayvec;
 extern crate kay;
 extern crate cb_time;
-#[cfg(feature = "server")]
-extern crate notify;
 extern crate serde;
 
 pub extern crate compact;

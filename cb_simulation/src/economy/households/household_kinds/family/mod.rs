@@ -109,6 +109,8 @@ impl TripListener for Family {
 }
 
 impl Household for Family {
+    fn can_use_parking(&self)->bool{true}
+    fn active_travel_allowed(resource:Resource)->bool { match resource { Money|Groceries|Wakefulness=>true,_=>false } }
     fn core(&self) -> &HouseholdCore {
         &self.core
     }

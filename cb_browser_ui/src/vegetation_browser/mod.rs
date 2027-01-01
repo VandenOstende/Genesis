@@ -122,7 +122,7 @@ impl BrowserVegetationUI {
         ])
         .to_mesh();
 
-        js! {
+        js! { @(no_return)
             window.cbReactApp.boundSetState(oldState => update(oldState, {
                 vegetation: {
                     trunkMesh: {"$set": @{to_js_mesh(&trunk_mesh)}},
@@ -282,18 +282,18 @@ impl FrameListener for BrowserVegetationUI {
                 .collect::<Vec<_>>();
 
             let trunk_instances_js: ::stdweb::web::TypedArray<f32> =
-                flatten_instances(&trunk_instances).into();
+                flatten_instances(&trunk_instances).as_slice().into();
 
             let small_canopy_instances_js: ::stdweb::web::TypedArray<f32> =
-                flatten_instances(&small_canopy_instances).into();
+                flatten_instances(&small_canopy_instances).as_slice().into();
 
             let medium_canopy_instances_js: ::stdweb::web::TypedArray<f32> =
-                flatten_instances(&medium_canopy_instances).into();
+                flatten_instances(&medium_canopy_instances).as_slice().into();
 
             let large_canopy_instances_js: ::stdweb::web::TypedArray<f32> =
-                flatten_instances(&large_canopy_instances).into();
+                flatten_instances(&large_canopy_instances).as_slice().into();
 
-            js! {
+            js! { @(no_return)
                 window.cbReactApp.boundSetState(oldState => update(oldState, {
                     vegetation: {
                         trunkInstances: {"$set": @{trunk_instances_js}},

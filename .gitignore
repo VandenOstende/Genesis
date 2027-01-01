@@ -4,3 +4,9 @@ cb_last_error.txt
 .version
 city
 node_modules
+
+# Local named savegames and build tools (never publish player data)
+/managed-cities/
+/.rust-tools/
+/.ui-tools/
+/.npm-cache/

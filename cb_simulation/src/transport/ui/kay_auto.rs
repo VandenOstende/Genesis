@@ -1,5 +1,4 @@
 //! This is all auto-generated. Do not touch.
-#![rustfmt::skip]
 #[allow(unused_imports)]
 use kay::{ActorSystem, TypedID, RawID, Fate, Actor, TraitIDFrom, ActorOrActorTrait};
 #[allow(unused_imports)]
@@ -50,16 +49,24 @@ impl TypedID for TransportUIID {
 impl<Act: Actor + TransportUI> TraitIDFrom<Act> for TransportUIID {}
 
 impl TransportUIID {
-    pub fn on_lane_constructed(self, id: RawID, lane_path: LinePath, is_switch: bool, on_intersection: bool, world: &mut World) {
-        world.send(self.as_raw(), MSG_TransportUI_on_lane_constructed(id, lane_path, is_switch, on_intersection));
+    pub fn on_lane_constructed(self, id: RawID, lane_path: LinePath, is_switch: bool, on_intersection: bool, surface: RoadSurface, grade: LaneGrade, world: &mut World) {
+        world.send(self.as_raw(), MSG_TransportUI_on_lane_constructed(id, lane_path, is_switch, on_intersection, surface, grade));
     }
     
-    pub fn on_lane_destructed(self, id: RawID, is_switch: bool, on_intersection: bool, world: &mut World) {
-        world.send(self.as_raw(), MSG_TransportUI_on_lane_destructed(id, is_switch, on_intersection));
+    pub fn on_lane_destructed(self, id: RawID, is_switch: bool, on_intersection: bool, surface: RoadSurface, grade: LaneGrade, world: &mut World) {
+        world.send(self.as_raw(), MSG_TransportUI_on_lane_destructed(id, is_switch, on_intersection, surface, grade));
     }
     
-    pub fn on_car_info(self, from_lane: RawID, infos: CVec < CarRenderInfo >, world: &mut World) {
-        world.send(self.as_raw(), MSG_TransportUI_on_car_info(from_lane, infos));
+    pub fn on_car_info(self, from_lane: RawID, infos: CVec < CarRenderInfo >, signal: Option < SignalRenderInfo >, world: &mut World) {
+        world.send(self.as_raw(), MSG_TransportUI_on_car_info(from_lane, infos, signal));
+    }
+    
+    pub fn on_lane_status(self, request_id: u32, from_lane: RawID, status: LaneStatusInfo, world: &mut World) {
+        world.send(self.as_raw(), MSG_TransportUI_on_lane_status(request_id, from_lane, status));
+    }
+    
+    pub fn on_parking_snapshot(self, request_id: u32, snapshot: ParkingSnapshot, world: &mut World) {
+        world.send(self.as_raw(), MSG_TransportUI_on_parking_snapshot(request_id, snapshot));
     }
 
     pub fn register_trait(system: &mut ActorSystem) {
@@ -67,42 +74,64 @@ impl TransportUIID {
         system.register_trait_message::<MSG_TransportUI_on_lane_constructed>();
         system.register_trait_message::<MSG_TransportUI_on_lane_destructed>();
         system.register_trait_message::<MSG_TransportUI_on_car_info>();
+        system.register_trait_message::<MSG_TransportUI_on_lane_status>();
+        system.register_trait_message::<MSG_TransportUI_on_parking_snapshot>();
     }
 
     pub fn register_implementor<Act: Actor + TransportUI>(system: &mut ActorSystem) {
         system.register_implementor::<Act, TransportUIRepresentative>();
         system.add_handler::<Act, _, _>(
-            |&MSG_TransportUI_on_lane_constructed(id, ref lane_path, is_switch, on_intersection), instance, world| {
-                instance.on_lane_constructed(id, lane_path, is_switch, on_intersection, world); Fate::Live
+            |&MSG_TransportUI_on_lane_constructed(id, ref lane_path, is_switch, on_intersection, surface, grade), instance, world| {
+                instance.on_lane_constructed(id, lane_path, is_switch, on_intersection, surface, grade, world); Fate::Live
             }, false
         );
         
         system.add_handler::<Act, _, _>(
-            |&MSG_TransportUI_on_lane_destructed(id, is_switch, on_intersection), instance, world| {
-                instance.on_lane_destructed(id, is_switch, on_intersection, world); Fate::Live
+            |&MSG_TransportUI_on_lane_destructed(id, is_switch, on_intersection, surface, grade), instance, world| {
+                instance.on_lane_destructed(id, is_switch, on_intersection, surface, grade, world); Fate::Live
             }, false
         );
         
         system.add_handler::<Act, _, _>(
-            |&MSG_TransportUI_on_car_info(from_lane, ref infos), instance, world| {
-                instance.on_car_info(from_lane, infos, world); Fate::Live
+            |&MSG_TransportUI_on_car_info(from_lane, ref infos, signal), instance, world| {
+                instance.on_car_info(from_lane, infos, signal, world); Fate::Live
+            }, false
+        );
+        
+        system.add_handler::<Act, _, _>(
+            |&MSG_TransportUI_on_lane_status(request_id, from_lane, ref status), instance, world| {
+                instance.on_lane_status(request_id, from_lane, status, world); Fate::Live
+            }, false
+        );
+        
+        system.add_handler::<Act, _, _>(
+            |&MSG_TransportUI_on_parking_snapshot(request_id, ref snapshot), instance, world| {
+                instance.on_parking_snapshot(request_id, snapshot, world); Fate::Live
             }, false
         );
     }
 }
 
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_TransportUI_on_lane_constructed(pub RawID, pub LinePath, pub bool, pub bool);
+struct MSG_TransportUI_on_lane_constructed(pub RawID, pub LinePath, pub bool, pub bool, pub RoadSurface, pub LaneGrade);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_TransportUI_on_lane_destructed(pub RawID, pub bool, pub bool);
+struct MSG_TransportUI_on_lane_destructed(pub RawID, pub bool, pub bool, pub RoadSurface, pub LaneGrade);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_TransportUI_on_car_info(pub RawID, pub CVec < CarRenderInfo >);
+struct MSG_TransportUI_on_car_info(pub RawID, pub CVec < CarRenderInfo >, pub Option < SignalRenderInfo >);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_TransportUI_on_lane_status(pub u32, pub RawID, pub LaneStatusInfo);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_TransportUI_on_parking_snapshot(pub u32, pub ParkingSnapshot);
 
 
 
 impl LaneID {
     pub fn get_car_info(self, ui: TransportUIID, world: &mut World) {
         world.send(self.as_raw(), MSG_Lane_get_car_info(ui));
+    }
+    
+    pub fn get_lane_status(self, request_id: u32, ui: TransportUIID, world: &mut World) {
+        world.send(self.as_raw(), MSG_Lane_get_lane_status(request_id, ui));
     }
     
     pub fn get_render_info(self, ui: TransportUIID, world: &mut World) {
@@ -112,6 +141,8 @@ impl LaneID {
 
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Lane_get_car_info(pub TransportUIID);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Lane_get_lane_status(pub u32, pub TransportUIID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Lane_get_render_info(pub TransportUIID);
 
@@ -142,6 +173,12 @@ pub fn auto_setup(system: &mut ActorSystem) {
     system.add_handler::<Lane, _, _>(
         |&MSG_Lane_get_car_info(ui), instance, world| {
             instance.get_car_info(ui, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Lane, _, _>(
+        |&MSG_Lane_get_lane_status(request_id, ui), instance, world| {
+            instance.get_lane_status(request_id, ui, world); Fate::Live
         }, false
     );
     

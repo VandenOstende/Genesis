@@ -51,10 +51,31 @@ pub struct Construction<PK: PrototypeKind> {
     constructed: CHashMap<PrototypeID, CVec<ConstructableID<PK>>>,
     pending_constructables: CVec<ConstructableID<PK>>,
     queued_action_groups: ActionGroups,
-    new_prototypes: CHashMap<PrototypeID, Prototype<PK>>,
+    // A deterministic prototype ID can recur in multiple unprocessed plans.
+    // Keep every payload in enqueue order; a later plan must not replace an
+    // earlier plan's construct/morph target.
+    new_prototypes: CHashMap<PrototypeID, CVec<Prototype<PK>>>,
 }
 
-//mod compact_workaround;
+fn enqueue_prototype<PK: PrototypeKind>(pending: &mut CHashMap<PrototypeID, CVec<Prototype<PK>>>, prototype: Prototype<PK>) {
+    let id = prototype.id;
+    if let Some(queue) = pending.get_mut(id) {
+        queue.push(prototype);
+    } else {
+        pending.insert(id, vec![prototype].into());
+    }
+}
+
+fn take_next_prototype<PK: PrototypeKind>(pending: &mut CHashMap<PrototypeID, CVec<Prototype<PK>>>, id: PrototypeID) -> Option<Prototype<PK>> {
+    let (prototype, exhausted) = {
+        let queue = pending.get_mut(id)?;
+        if queue.is_empty() { return None; }
+        let prototype = queue.remove(0);
+        (prototype, queue.is_empty())
+    };
+    if exhausted { pending.remove(id); }
+    Some(prototype)
+}
 
 impl<PK: PrototypeKind> Construction<PK> {
     pub fn spawn(id: ConstructionID<PK>, _world: &mut World) -> Construction<PK> {
@@ -76,9 +97,7 @@ impl<PK: PrototypeKind> Construction<PK> {
         let new_pending_constructables = match *action {
             Action::Construct(prototype_id) => {
                 debug(LOG_T, "C ", self.id, world);
-                let new_prototype = self
-                    .new_prototypes
-                    .remove(prototype_id)
+                let new_prototype = take_next_prototype(&mut self.new_prototypes, prototype_id)
                     .expect("Should have prototype to be constructed");
                 let ids = new_prototype.construct(self.id, world);
                 self.constructed.insert(prototype_id, ids.clone());
@@ -90,9 +109,7 @@ impl<PK: PrototypeKind> Construction<PK> {
                     .constructed
                     .remove(old_protoype_id)
                     .expect("Tried to morph non-constructed prototype");
-                let new_prototype = self
-                    .new_prototypes
-                    .remove(new_prototype_id)
+                let new_prototype = take_next_prototype(&mut self.new_prototypes, new_prototype_id)
                     .expect("Should have prototype to be morphed to");
                 for id in &ids {
                     id.morph(new_prototype.clone(), self.id, world);
@@ -127,8 +144,7 @@ impl<PK: PrototypeKind> Construction<PK> {
             .0
             .extend(actions_to_implement.0.clone());
         for new_prototype in new_prototypes {
-            self.new_prototypes
-                .insert(new_prototype.id, new_prototype.clone());
+            enqueue_prototype(&mut self.new_prototypes, new_prototype.clone());
         }
     }
 }
@@ -170,3 +186,34 @@ pub fn spawn<PK: PrototypeKind>(world: &mut World) {
 
 mod kay_auto;
 pub use self::kay_auto::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use descartes::P2;
+
+    #[derive(Compact, Clone)]
+    struct TestKind(u32);
+    impl PrototypeKind for TestKind {
+        fn construct(&self, _: PrototypeID, _: ConstructionID<Self>, _: &mut World) -> CVec<ConstructableID<Self>> { CVec::new() }
+        fn morphable_from(&self, _: &Self) -> bool { true }
+    }
+
+    #[test]
+    fn repeated_deterministic_target_keeps_all_payloads_until_consumed() {
+        let mut queue: CHashMap<PrototypeID, CVec<Prototype<TestKind>>> = CHashMap::new();
+        let a = PrototypeID::from_influences("A");
+        let b = PrototypeID::from_influences("B");
+        let c = PrototypeID::from_influences("C");
+        // Rapid plans A->B->C->B queue the same morph target B twice.
+        // Distinct payload values also catch replacing the first occurrence.
+        for (id, value) in [(a, 1), (b, 2), (c, 3), (b, 4), (a, 5)].iter().cloned() {
+            enqueue_prototype(&mut queue, Prototype { id, kind: TestKind(value), representative_position: P2::new(0.0, 0.0) });
+        }
+        for (id, value) in [(a, 1), (b, 2), (c, 3), (b, 4), (a, 5)].iter().cloned() {
+            assert_eq!(take_next_prototype(&mut queue, id).unwrap().kind.0, value);
+        }
+        assert!(take_next_prototype(&mut queue, b).is_none());
+        assert!(queue.is_empty());
+    }
+}

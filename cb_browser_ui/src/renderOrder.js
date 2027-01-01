@@ -9,6 +9,9 @@ export default {
     asphalt: i++,
     asphaltMarker: i++,
     asphaltMarkerGap: i++,
+    parkingSurface: i++,
+    parkingMarkings: i++,
+    trafficStopLines: i++,
     addedGesturesAsphalt: i++,
     addedGesturesMarker: i++,
     addedGesturesMarkerGap: i++,
@@ -16,5 +19,6 @@ export default {
     building3D: i++,
     vegetation: i++,
     gestureInteractables: i++,
+    trafficSignals: i++,
     cars: i++
 };

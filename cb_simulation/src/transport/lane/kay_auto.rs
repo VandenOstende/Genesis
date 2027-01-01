@@ -1,5 +1,4 @@
 //! This is all auto-generated. Do not touch.
-#![rustfmt::skip]
 #[allow(unused_imports)]
 use kay::{ActorSystem, TypedID, RawID, Fate, Actor, TraitIDFrom, ActorOrActorTrait};
 #[allow(unused_imports)]
@@ -55,16 +54,16 @@ impl TypedID for LaneID {
 }
 
 impl LaneID {
-    pub fn spawn(path: LinePath, on_intersection: bool, timings: CVec < bool >, world: &mut World) -> Self {
+    pub fn spawn(path: LinePath, on_intersection: bool, signal_controlled: bool, timings: CVec < bool >, surface: RoadSurface, grade: LaneGrade, world: &mut World) -> Self {
         let id = LaneID::from_raw(world.allocate_instance_id::<Lane>());
         let swarm = world.local_broadcast::<Lane>();
-        world.send(swarm, MSG_Lane_spawn(id, path, on_intersection, timings));
+        world.send(swarm, MSG_Lane_spawn(id, path, on_intersection, signal_controlled, timings, surface, grade));
         id
     }
 }
 
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_Lane_spawn(pub LaneID, pub LinePath, pub bool, pub CVec < bool >);
+struct MSG_Lane_spawn(pub LaneID, pub LinePath, pub bool, pub bool, pub CVec < bool >, pub RoadSurface, pub LaneGrade);
 
 
 impl Actor for SwitchLane {
@@ -115,16 +114,16 @@ impl TypedID for SwitchLaneID {
 }
 
 impl SwitchLaneID {
-    pub fn spawn(path: LinePath, world: &mut World) -> Self {
+    pub fn spawn(path: LinePath, surface: RoadSurface, grade: LaneGrade, world: &mut World) -> Self {
         let id = SwitchLaneID::from_raw(world.allocate_instance_id::<SwitchLane>());
         let swarm = world.local_broadcast::<SwitchLane>();
-        world.send(swarm, MSG_SwitchLane_spawn(id, path));
+        world.send(swarm, MSG_SwitchLane_spawn(id, path, surface, grade));
         id
     }
 }
 
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_SwitchLane_spawn(pub SwitchLaneID, pub LinePath);
+struct MSG_SwitchLane_spawn(pub SwitchLaneID, pub LinePath, pub RoadSurface, pub LaneGrade);
 
 
 #[allow(unused_variables)]
@@ -133,14 +132,14 @@ pub fn auto_setup(system: &mut ActorSystem) {
     
     
     system.add_spawner::<Lane, _, _>(
-        |&MSG_Lane_spawn(id, ref path, on_intersection, ref timings), world| {
-            Lane::spawn(id, path, on_intersection, timings, world)
+        |&MSG_Lane_spawn(id, ref path, on_intersection, signal_controlled, ref timings, surface, grade), world| {
+            Lane::spawn(id, path, on_intersection, signal_controlled, timings, surface, grade, world)
         }, false
     );
     
     system.add_spawner::<SwitchLane, _, _>(
-        |&MSG_SwitchLane_spawn(id, ref path), world| {
-            SwitchLane::spawn(id, path, world)
+        |&MSG_SwitchLane_spawn(id, ref path, surface, grade), world| {
+            SwitchLane::spawn(id, path, surface, grade, world)
         }, false
     );
 }

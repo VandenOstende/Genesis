@@ -1,5 +1,4 @@
 //! This is all auto-generated. Do not touch.
-#![rustfmt::skip]
 #[allow(unused_imports)]
 use kay::{ActorSystem, TypedID, RawID, Fate, Actor, TraitIDFrom, ActorOrActorTrait};
 #[allow(unused_imports)]
@@ -88,11 +87,17 @@ struct MSG_LaneLike_add_obstacles(pub CVec < Obstacle >, pub LaneLikeID);
 
 
 impl LaneID {
+    pub fn cancel_owned_trip(self, trip: TripID, world: &mut World) {
+        world.send(self.as_raw(), MSG_Lane_cancel_owned_trip(trip));
+    }
+    
     pub fn on_signal_changed(self, from: LaneID, new_green: bool, world: &mut World) {
         world.send(self.as_raw(), MSG_Lane_on_signal_changed(from, new_green));
     }
 }
 
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Lane_cancel_owned_trip(pub TripID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Lane_on_signal_changed(pub LaneID, pub bool);
 
@@ -110,10 +115,13 @@ impl Into<TemporalID> for LaneID {
 
 
 impl SwitchLaneID {
-    
+    pub fn cancel_owned_trip(self, trip: TripID, world: &mut World) {
+        world.send(self.as_raw(), MSG_SwitchLane_cancel_owned_trip(trip));
+    }
 }
 
-
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_SwitchLane_cancel_owned_trip(pub TripID);
 
 impl Into<LaneLikeID> for SwitchLaneID {
     fn into(self) -> LaneLikeID {
@@ -134,10 +142,21 @@ pub fn auto_setup(system: &mut ActorSystem) {
     LaneLikeID::register_implementor::<Lane>(system);
     TemporalID::register_implementor::<Lane>(system);
     system.add_handler::<Lane, _, _>(
+        |&MSG_Lane_cancel_owned_trip(trip), instance, world| {
+            instance.cancel_owned_trip(trip, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Lane, _, _>(
         |&MSG_Lane_on_signal_changed(from, new_green), instance, world| {
             instance.on_signal_changed(from, new_green, world); Fate::Live
         }, false
     );
     LaneLikeID::register_implementor::<SwitchLane>(system);
     TemporalID::register_implementor::<SwitchLane>(system);
+    system.add_handler::<SwitchLane, _, _>(
+        |&MSG_SwitchLane_cancel_owned_trip(trip), instance, world| {
+            instance.cancel_owned_trip(trip, world); Fate::Live
+        }, false
+    );
 }

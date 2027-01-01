@@ -151,7 +151,7 @@ impl LandUseUI for BrowserLandUseUI {
             .map(|prop_type| (prop_type.to_string(), unset_op.clone()))
             .collect::<HashMap<_, _>>()
             .into();
-        js! {
+        js! { @(no_return)
             window.cbReactApp.boundSetState(oldState => update(oldState, {
                 landUse: {rendering: {
                     buildingMeshes: @{material_unsets},
@@ -169,7 +169,7 @@ impl LandUseUI for BrowserLandUseUI {
         households: &CVec<HouseholdID>,
         _world: &mut World,
     ) {
-        js! {
+        js! { @(no_return)
             window.cbReactApp.boundSetState(oldState => update(oldState, {
                 households: {
                     inspectedBuildingState: {"$set": {

@@ -1,6 +1,8 @@
 {
     "scripts": {
         "ensure-tooling": "node repo_scripts/tooling.js",
+        "write-version": "node repo_scripts/write-version.js",
+        "build-browser-modern": "npm ci --prefix repo_scripts/modern-build --ignore-scripts --no-audit --no-fund && cd cb_browser_ui && cargo-web build --release && cd .. && node repo_scripts/modern-build/build.js",
         "build-browser": "cd cb_browser_ui && npm install && npm run build",
         "watch-browser": "cd cb_browser_ui && npm install && npm start",
         "build-server": "git describe > .version && npm run ensure-tooling -- -q && cargo build --release",

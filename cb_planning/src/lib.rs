@@ -1,5 +1,4 @@
 // TODO: remove once https://github.com/rust-lang/rust/issues/54726 is resolved
-#![feature(custom_inner_attributes)]
 #![allow(clippy::new_without_default)]
 extern crate kay;
 extern crate compact;
@@ -755,6 +754,8 @@ pub trait PlanningLogic: Compact + 'static {
     type PrototypeKind: PrototypeKind;
 
     fn planning_step_functions() -> &'static [PlanningStepFn<Self>];
+    /// A native domain may defer a plan commit for an authoritative admission check.
+    fn request_implementation_permission(_project: ::plan_manager::ProjectID, _old: &PlanResult<Self::PrototypeKind>, _new: &PlanResult<Self::PrototypeKind>, _world: &mut kay::World) -> bool { true }
     fn calculate_result(
         history: &PlanHistory<Self::GestureIntent>,
     ) -> Result<PlanResult<Self::PrototypeKind>, AreaError> {

@@ -1,5 +1,8 @@
-use kay::{ActorSystem, Fate, World, Actor};
-use compact::{CVec, CDict};
+use kay::{ActorSystem, Fate, World, Actor, TypedID};
+use compact::{CVec, CDict, COption};
+use transport::active_routing::{ActiveAccess,ActiveRoute};
+use transport::active_mobility::{ActiveMobilityID,ActiveQuoteRequester,ActiveQuoteRequesterID};
+use transport::pathfinding::{ActiveAccessRequester,ActiveAccessRequesterID};
 use super::resources::{Inventory, Entry, Resource, ResourceAmount};
 use super::households::OfferID;
 use cb_time::units::{TimeOfDayRange, Duration, Instant};
@@ -57,6 +60,7 @@ impl Market {
         instant: Instant,
         location: RoughLocationID,
         resource: Resource,
+        allow_active: bool,
         requester: EvaluationRequesterID,
         world: &mut World,
     ) {
@@ -64,7 +68,7 @@ impl Market {
             for offer in offers.iter() {
                 offer
                     .household
-                    .evaluate(offer.idx, instant, location, requester, world);
+                    .evaluate(offer.idx, instant, location, allow_active, requester, world);
             }
 
             offers.len()
@@ -92,6 +96,8 @@ pub struct EvaluatedDeal {
     pub offer: OfferID,
     pub deal: Deal,
     pub opening_hours: TimeOfDayRange,
+    pub active_route: COption<ActiveRoute>,
+    pub travel_duration: Duration,
 }
 
 #[derive(Compact, Clone)]
@@ -113,6 +119,10 @@ pub struct TripCostEstimator {
     destination: Option<PreciseLocation>,
     n_resolved: u8,
     base_result: EvaluatedSearchResult,
+    active_source: COption<ActiveAccess>,
+    active_destination: COption<ActiveAccess>,
+    active_resolved: u8,
+    instant: Instant,
 }
 
 impl TripCostEstimator {
@@ -123,10 +133,18 @@ impl TripCostEstimator {
         rough_destination: RoughLocationID,
         base_result: &EvaluatedSearchResult,
         instant: Instant,
+        allow_active: bool,
         world: &mut World,
     ) -> TripCostEstimator {
-        rough_source.resolve_as_location(id.into(), rough_source, instant, world);
-        rough_destination.resolve_as_location(id.into(), rough_destination, instant, world);
+        if rough_source==rough_destination {
+            let distance_requester:DistanceRequesterID=id.into();distance_requester.on_distance(Some(0.0),world);
+        }else if allow_active {
+            rough_source.resolve_as_active_access(id.into(),rough_source,world);
+            rough_destination.resolve_as_active_access(id.into(),rough_destination,world);
+        }else{
+            rough_source.resolve_as_location(id.into(), rough_source, instant, world);
+            rough_destination.resolve_as_location(id.into(), rough_destination, instant, world);
+        }
 
         TripCostEstimator {
             id,
@@ -137,11 +155,32 @@ impl TripCostEstimator {
             source: None,
             n_resolved: 0,
             destination: None,
+            active_source:COption(None),active_destination:COption(None),active_resolved:0,instant,
         }
     }
 
     pub fn done(&mut self, _: &mut World) -> Fate {
         Fate::Die
+    }
+}
+
+impl ActiveAccessRequester for TripCostEstimator {
+    fn active_access_resolved(&mut self, rough_location:RoughLocationID, access:&COption<ActiveAccess>, world:&mut World){
+        if rough_location==self.rough_source{self.active_source=access.clone();}else if rough_location==self.rough_destination{self.active_destination=access.clone();}else{return;}
+        self.active_resolved+=1;
+        if self.active_resolved==2{
+            if let (Some(source),Some(dest))=(&self.active_source.0,&self.active_destination.0){ActiveMobilityID::global_first(world).quote(source.clone(),dest.clone(),self.id_as(),world);}
+            else{self.rough_source.resolve_as_location(self.id_as(),self.rough_source,self.instant,world);self.rough_destination.resolve_as_location(self.id_as(),self.rough_destination,self.instant,world);}
+        }
+    }
+}
+impl ActiveQuoteRequester for TripCostEstimator {
+    fn on_active_quote(&mut self,route:&COption<ActiveRoute>,world:&mut World){
+        if let Some(ref route)=route.0{
+            let travel=Duration(route.seconds().ceil() as u32);
+            let result=EvaluatedSearchResult{evaluated_deals:self.base_result.evaluated_deals.iter().map(|d|{let mut d=d.clone();d.deal.duration+=travel;d.opening_hours=d.opening_hours.earlier_by(travel);d.active_route=COption(Some(route.clone()));d.travel_duration=travel;d}).collect(),..self.base_result};
+            self.requester.on_result(result,world);self.id.done(world);
+        }else{self.rough_source.resolve_as_location(self.id_as(),self.rough_source,self.instant,world);self.rough_destination.resolve_as_location(self.id_as(),self.rough_destination,self.instant,world);}
     }
 }
 
@@ -164,9 +203,7 @@ impl LocationRequester for TripCostEstimator {
         self.n_resolved += 1;
 
         if let (Some(source), Some(destination)) = (self.source, self.destination) {
-            source
-                .link
-                .get_distance_to(destination.location, self.id_as(), world);
+            if source.link==destination.link&&(source.offset-destination.offset).abs()<0.001{self.on_distance(Some(0.0),world);}else{source.link.get_distance_to(destination.location,self.id_as(),world);}
         } else if self.n_resolved == 2 {
             warn(
                 LOG_T,
@@ -204,6 +241,7 @@ impl DistanceRequester for TripCostEstimator {
                         let estimated_travel_time = Duration((distance / ASSUMED_AVG_SPEED) as u32);
                         let mut new_deal = evaluated_deal.clone();
                         new_deal.deal.duration += estimated_travel_time;
+                        new_deal.travel_duration=estimated_travel_time;
                         new_deal.opening_hours =
                             new_deal.opening_hours.earlier_by(estimated_travel_time);
                         // TODO: adjust resources to incorporate travel costs

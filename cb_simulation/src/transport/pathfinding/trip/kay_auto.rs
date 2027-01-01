@@ -1,5 +1,4 @@
 //! This is all auto-generated. Do not touch.
-#![rustfmt::skip]
 #[allow(unused_imports)]
 use kay::{ActorSystem, TypedID, RawID, Fate, Actor, TraitIDFrom, ActorOrActorTrait};
 #[allow(unused_imports)]
@@ -133,11 +132,46 @@ impl TypedID for TripID {
 }
 
 impl TripID {
-    pub fn spawn(rough_source: RoughLocationID, rough_destination: RoughLocationID, listener: Option < TripListenerID >, instant: Instant, world: &mut World) -> Self {
+    pub fn spawn(rough_source: RoughLocationID, rough_destination: RoughLocationID, listener: Option < TripListenerID >, owner: Option < TripOwner >, instant: Instant, world: &mut World) -> Self {
         let id = TripID::from_raw(world.allocate_instance_id::<Trip>());
         let swarm = world.local_broadcast::<Trip>();
-        world.send(swarm, MSG_Trip_spawn(id, rough_source, rough_destination, listener, instant));
+        world.send(swarm, MSG_Trip_spawn(id, rough_source, rough_destination, listener, owner, instant));
         id
+    }
+    
+    pub fn spawn_with_owner(rough_source: RoughLocationID, rough_destination: RoughLocationID, listener: Option < TripListenerID >, instant: Instant, owner: TripOwner, allow_parking: bool, route: COption < ActiveRoute >, world: &mut World) -> Self {
+        let id = TripID::from_raw(world.allocate_instance_id::<Trip>());
+        let swarm = world.local_broadcast::<Trip>();
+        world.send(swarm, MSG_Trip_spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, route));
+        id
+    }
+    
+    pub fn parking_choice(self, choice: ParkingChoice, instant: Instant, world: &mut World) {
+        world.send(self.as_raw(), MSG_Trip_parking_choice(choice, instant));
+    }
+    
+    pub fn road_injected(self, source: PreciseLocation, instant: Instant, world: &mut World) {
+        world.send(self.as_raw(), MSG_Trip_road_injected(source, instant));
+    }
+    
+    pub fn parking_injected(self, plan: ParkingPlan, accepted: bool, instant: Instant, world: &mut World) {
+        world.send(self.as_raw(), MSG_Trip_parking_injected(plan, accepted, instant));
+    }
+    
+    pub fn road_arrived(self, actual: PreciseLocation, instant: Instant, world: &mut World) {
+        world.send(self.as_raw(), MSG_Trip_road_arrived(actual, instant));
+    }
+    
+    pub fn parking_arrived(self, plan: ParkingPlan, accepted: bool, instant: Instant, world: &mut World) {
+        world.send(self.as_raw(), MSG_Trip_parking_arrived(plan, accepted, instant));
+    }
+    
+    pub fn parking_invalidated(self, plan: ParkingPlan, world: &mut World) {
+        world.send(self.as_raw(), MSG_Trip_parking_invalidated(plan));
+    }
+    
+    pub fn retire_owner(self, owner: TripOwner, world: &mut World) {
+        world.send(self.as_raw(), MSG_Trip_retire_owner(owner));
     }
     
     pub fn finish(self, result: TripResult, world: &mut World) {
@@ -146,13 +180,41 @@ impl TripID {
 }
 
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_Trip_spawn(pub TripID, pub RoughLocationID, pub RoughLocationID, pub Option < TripListenerID >, pub Instant);
+struct MSG_Trip_spawn(pub TripID, pub RoughLocationID, pub RoughLocationID, pub Option < TripListenerID >, pub Option < TripOwner >, pub Instant);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_spawn_with_owner(pub TripID, pub RoughLocationID, pub RoughLocationID, pub Option < TripListenerID >, pub Instant, pub TripOwner, pub bool, pub COption < ActiveRoute >);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_parking_choice(pub ParkingChoice, pub Instant);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_road_injected(pub PreciseLocation, pub Instant);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_parking_injected(pub ParkingPlan, pub bool, pub Instant);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_road_arrived(pub PreciseLocation, pub Instant);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_parking_arrived(pub ParkingPlan, pub bool, pub Instant);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_parking_invalidated(pub ParkingPlan);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_Trip_retire_owner(pub TripOwner);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Trip_finish(pub TripResult);
 
 impl Into<LocationRequesterID> for TripID {
     fn into(self) -> LocationRequesterID {
         LocationRequesterID::from_raw(self.as_raw())
+    }
+}
+
+impl Into<PositionRequesterID> for TripID {
+    fn into(self) -> PositionRequesterID {
+        PositionRequesterID::from_raw(self.as_raw())
+    }
+}
+
+impl Into<DistanceRequesterID> for TripID {
+    fn into(self) -> DistanceRequesterID {
+        DistanceRequesterID::from_raw(self.as_raw())
     }
 }
 impl Actor for TripCreator {
@@ -313,9 +375,59 @@ impl Into<PositionRequesterID> for FailedTripDebuggerID {
 pub fn auto_setup(system: &mut ActorSystem) {
     TripListenerID::register_trait(system);
     LocationRequesterID::register_implementor::<Trip>(system);
+    PositionRequesterID::register_implementor::<Trip>(system);
+    DistanceRequesterID::register_implementor::<Trip>(system);
     system.add_spawner::<Trip, _, _>(
-        |&MSG_Trip_spawn(id, rough_source, rough_destination, listener, instant), world| {
-            Trip::spawn(id, rough_source, rough_destination, listener, instant, world)
+        |&MSG_Trip_spawn(id, rough_source, rough_destination, listener, owner, instant), world| {
+            Trip::spawn(id, rough_source, rough_destination, listener, owner, instant, world)
+        }, false
+    );
+    
+    system.add_spawner::<Trip, _, _>(
+        |&MSG_Trip_spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, ref route), world| {
+            Trip::spawn_with_owner(id, rough_source, rough_destination, listener, instant, owner, allow_parking, route, world)
+        }, false
+    );
+    
+    system.add_handler::<Trip, _, _>(
+        |&MSG_Trip_parking_choice(choice, instant), instance, world| {
+            instance.parking_choice(choice, instant, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Trip, _, _>(
+        |&MSG_Trip_road_injected(source, instant), instance, world| {
+            instance.road_injected(source, instant, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Trip, _, _>(
+        |&MSG_Trip_parking_injected(plan, accepted, instant), instance, world| {
+            instance.parking_injected(plan, accepted, instant, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Trip, _, _>(
+        |&MSG_Trip_road_arrived(actual, instant), instance, world| {
+            instance.road_arrived(actual, instant, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<Trip, _, _>(
+        |&MSG_Trip_parking_arrived(plan, accepted, instant), instance, world| {
+            instance.parking_arrived(plan, accepted, instant, world)
+        }, false
+    );
+    
+    system.add_handler::<Trip, _, _>(
+        |&MSG_Trip_parking_invalidated(plan), instance, world| {
+            instance.parking_invalidated(plan, world)
+        }, false
+    );
+    
+    system.add_handler::<Trip, _, _>(
+        |&MSG_Trip_retire_owner(owner), instance, world| {
+            instance.retire_owner(owner, world)
         }, false
     );
     

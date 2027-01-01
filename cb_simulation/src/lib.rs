@@ -1,6 +1,5 @@
 #![recursion_limit = "128"]
 // TODO: remove once https://github.com/rust-lang/rust/issues/54726 is resolved
-#![feature(custom_inner_attributes)]
 extern crate ordered_float;
 extern crate itertools;
 extern crate rand;
@@ -25,6 +24,8 @@ extern crate serde_derive;
 
 pub mod transport;
 pub mod planning;
+pub mod parking;
+pub mod parking_occupancy;
 pub mod economy;
 pub mod land_use;
 pub mod dimensions;
@@ -37,6 +38,7 @@ pub fn setup_common(system: &mut kay::ActorSystem) {
         cb_planning::plan_manager::setup::<planning::CBPlanningLogic>,
         cb_planning::construction::setup::<planning::CBPrototypeKind>,
         transport::setup,
+        parking_occupancy::setup,
         economy::setup,
         land_use::setup,
         environment::setup,
@@ -51,8 +53,12 @@ pub fn spawn_for_server(world: &mut kay::World) -> cb_time::actors::TimeID {
     let plan_manager = cb_planning::plan_manager::spawn::<planning::CBPlanningLogic>(world);
     cb_planning::construction::spawn::<planning::CBPrototypeKind>(world);
     land_use::spawn(world);
+    parking_occupancy::spawn(world);
     transport::spawn(world, time);
     economy::spawn(world, time, plan_manager);
     environment::vegetation::spawn(world, plan_manager);
     time
 }
+
+#[cfg(all(test, feature = "server"))]
+mod broadcast_persistence_regression;

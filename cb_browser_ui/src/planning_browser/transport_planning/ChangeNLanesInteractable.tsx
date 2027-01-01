@@ -6,12 +6,22 @@ import renderOrder from '../../renderOrder';
 import colors from '../../colors';
 import { useState } from 'react';
 import { LANE_DISTANCE } from './RoadPlanningLayers';
+import { normalizeRoadLanes } from '../roadPresets';
+import { getGestureAsOf } from '../GestureCanvas';
 
-function setNLanes(projectId, gestureId, nLanesForward, nLanesBackward, doneChanging) {
-    window.cbRustBrowser.set_n_lanes(projectId, gestureId, nLanesForward, nLanesBackward, doneChanging);
+function setNLanes(tx,state, projectId, gestureId, nLanesForward, nLanesBackward, doneChanging) {
+    const intent = getGestureAsOf(state, projectId, gestureId)?.intent;
+    if (!intent?.Road) return;
+    // The Rust API exposes set_intent, not the old set_n_lanes stub. Preserve path
+    // and material while updating the bounded lane configuration.
+    tx.set(projectId, gestureId, {
+        Road: { ...intent.Road, lane_config: { ...intent.Road.lane_config,
+            n_lanes_forward: nLanesForward, n_lanes_backward: nLanesBackward } }
+    }, doneChanging,doneChanging);
 }
 
-export function ChangeNLanesInteractable({ gestureId, centerLine, nLanesBackward, nLanesForward, state, currentProject }: {
+export function ChangeNLanesInteractable({ tx,gestureId, centerLine, nLanesBackward, nLanesForward, state, currentProject }: {
+    tx:any;
     gestureId: string;
     centerLine: any;
     nLanesBackward: any;
@@ -42,7 +52,7 @@ export function ChangeNLanesInteractable({ gestureId, centerLine, nLanesBackward
             maxDistanceLeft: LANE_DISTANCE * nLanesBackward + 2,
             maxDistanceRight: LANE_DISTANCE * nLanesForward + 2,
         }} zIndex={2} cursorHover="ew-resize" cursorActive="ew-resize" onEvent={e => {
-            if (e.drag) {
+            if (e.drag && (e.drag.button===undefined||e.drag.button===0)) {
                 if (e.drag.end || e.drag.now) {
                     const position = e.drag.end || e.drag.now;
                     const { projectedPosition, direction } = e.drag;
@@ -59,7 +69,9 @@ export function ChangeNLanesInteractable({ gestureId, centerLine, nLanesBackward
                         newNLanesBackward = Math.max(0.0, Math.round(-orthogonalDistance / 3.0));
                     }
 
-                    setNLanes(currentProject, gestureId, newNLanesForward, newNLanesBackward, e.drag.end ? true : false);
+                    const lanes = normalizeRoadLanes(newNLanesForward, newNLanesBackward,
+                        orthogonalDistance > 0 ? 'forward' : 'backward');
+                    setNLanes(tx,state, currentProject, gestureId, lanes.forward, lanes.backward, e.drag.end ? true : false);
                 }
             }
             if (e.hover) {

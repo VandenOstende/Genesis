@@ -1,5 +1,4 @@
 //! This is all auto-generated. Do not touch.
-#![rustfmt::skip]
 #[allow(unused_imports)]
 use kay::{ActorSystem, TypedID, RawID, Fate, Actor, TraitIDFrom, ActorOrActorTrait};
 #[allow(unused_imports)]
@@ -53,7 +52,7 @@ impl EvaluationRequesterID {
     pub fn expect_n_results(self, resource: Resource, n: u32, world: &mut World) {
         world.send(self.as_raw(), MSG_EvaluationRequester_expect_n_results(resource, n));
     }
-    
+
     pub fn on_result(self, result: EvaluatedSearchResult, world: &mut World) {
         world.send(self.as_raw(), MSG_EvaluationRequester_on_result(result));
     }
@@ -71,7 +70,7 @@ impl EvaluationRequesterID {
                 instance.expect_n_results(resource, n, world); Fate::Live
             }, false
         );
-        
+
         system.add_handler::<Act, _, _>(
             |&MSG_EvaluationRequester_on_result(ref result), instance, world| {
                 instance.on_result(result, world); Fate::Live
@@ -139,15 +138,15 @@ impl MarketID {
         world.send(swarm, MSG_Market_spawn(id, ));
         id
     }
-    
-    pub fn search(self, instant: Instant, location: RoughLocationID, resource: Resource, requester: EvaluationRequesterID, world: &mut World) {
-        world.send(self.as_raw(), MSG_Market_search(instant, location, resource, requester));
+
+    pub fn search(self, instant: Instant, location: RoughLocationID, resource: Resource, allow_active: bool, requester: EvaluationRequesterID, world: &mut World) {
+        world.send(self.as_raw(), MSG_Market_search(instant, location, resource, allow_active, requester));
     }
-    
+
     pub fn register(self, resource: Resource, offer: OfferID, world: &mut World) {
         world.send(self.as_raw(), MSG_Market_register(resource, offer));
     }
-    
+
     pub fn withdraw(self, resource: Resource, offer: OfferID, world: &mut World) {
         world.send(self.as_raw(), MSG_Market_withdraw(resource, offer));
     }
@@ -156,7 +155,7 @@ impl MarketID {
 #[derive(Copy, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Market_spawn(pub MarketID, );
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_Market_search(pub Instant, pub RoughLocationID, pub Resource, pub EvaluationRequesterID);
+struct MSG_Market_search(pub Instant, pub RoughLocationID, pub Resource, pub bool, pub EvaluationRequesterID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Market_register(pub Resource, pub OfferID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
@@ -211,22 +210,34 @@ impl TypedID for TripCostEstimatorID {
 }
 
 impl TripCostEstimatorID {
-    pub fn spawn(requester: EvaluationRequesterID, rough_source: RoughLocationID, rough_destination: RoughLocationID, base_result: EvaluatedSearchResult, instant: Instant, world: &mut World) -> Self {
+    pub fn spawn(requester: EvaluationRequesterID, rough_source: RoughLocationID, rough_destination: RoughLocationID, base_result: EvaluatedSearchResult, instant: Instant, allow_active: bool, world: &mut World) -> Self {
         let id = TripCostEstimatorID::from_raw(world.allocate_instance_id::<TripCostEstimator>());
         let swarm = world.local_broadcast::<TripCostEstimator>();
-        world.send(swarm, MSG_TripCostEstimator_spawn(id, requester, rough_source, rough_destination, base_result, instant));
+        world.send(swarm, MSG_TripCostEstimator_spawn(id, requester, rough_source, rough_destination, base_result, instant, allow_active));
         id
     }
-    
+
     pub fn done(self, world: &mut World) {
         world.send(self.as_raw(), MSG_TripCostEstimator_done());
     }
 }
 
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_TripCostEstimator_spawn(pub TripCostEstimatorID, pub EvaluationRequesterID, pub RoughLocationID, pub RoughLocationID, pub EvaluatedSearchResult, pub Instant);
+struct MSG_TripCostEstimator_spawn(pub TripCostEstimatorID, pub EvaluationRequesterID, pub RoughLocationID, pub RoughLocationID, pub EvaluatedSearchResult, pub Instant, pub bool);
 #[derive(Copy, Clone)] #[allow(non_camel_case_types)]
 struct MSG_TripCostEstimator_done();
+
+impl Into<ActiveAccessRequesterID> for TripCostEstimatorID {
+    fn into(self) -> ActiveAccessRequesterID {
+        ActiveAccessRequesterID::from_raw(self.as_raw())
+    }
+}
+
+impl Into<ActiveQuoteRequesterID> for TripCostEstimatorID {
+    fn into(self) -> ActiveQuoteRequesterID {
+        ActiveQuoteRequesterID::from_raw(self.as_raw())
+    }
+}
 
 impl Into<LocationRequesterID> for TripCostEstimatorID {
     fn into(self) -> LocationRequesterID {
@@ -244,38 +255,40 @@ impl Into<DistanceRequesterID> for TripCostEstimatorID {
 #[allow(unused_mut)]
 pub fn auto_setup(system: &mut ActorSystem) {
     EvaluationRequesterID::register_trait(system);
-    
+
     system.add_spawner::<Market, _, _>(
         |&MSG_Market_spawn(id, ), world| {
             Market::spawn(id, world)
         }, false
     );
-    
+
     system.add_handler::<Market, _, _>(
-        |&MSG_Market_search(instant, location, resource, requester), instance, world| {
-            instance.search(instant, location, resource, requester, world); Fate::Live
+        |&MSG_Market_search(instant, location, resource, allow_active, requester), instance, world| {
+            instance.search(instant, location, resource, allow_active, requester, world); Fate::Live
         }, false
     );
-    
+
     system.add_handler::<Market, _, _>(
         |&MSG_Market_register(resource, offer), instance, world| {
             instance.register(resource, offer, world); Fate::Live
         }, false
     );
-    
+
     system.add_handler::<Market, _, _>(
         |&MSG_Market_withdraw(resource, offer), instance, world| {
             instance.withdraw(resource, offer, world); Fate::Live
         }, false
     );
+    ActiveAccessRequesterID::register_implementor::<TripCostEstimator>(system);
+    ActiveQuoteRequesterID::register_implementor::<TripCostEstimator>(system);
     LocationRequesterID::register_implementor::<TripCostEstimator>(system);
     DistanceRequesterID::register_implementor::<TripCostEstimator>(system);
     system.add_spawner::<TripCostEstimator, _, _>(
-        |&MSG_TripCostEstimator_spawn(id, requester, rough_source, rough_destination, ref base_result, instant), world| {
-            TripCostEstimator::spawn(id, requester, rough_source, rough_destination, base_result, instant, world)
+        |&MSG_TripCostEstimator_spawn(id, requester, rough_source, rough_destination, ref base_result, instant, allow_active), world| {
+            TripCostEstimator::spawn(id, requester, rough_source, rough_destination, base_result, instant, allow_active, world)
         }, false
     );
-    
+
     system.add_handler::<TripCostEstimator, _, _>(
         |&MSG_TripCostEstimator_done(), instance, world| {
             instance.done(world)

@@ -1,42 +1,28 @@
 import * as React from 'react';
 import renderOrder from '../renderOrder';
-import { RenderLayer, useCollectInstances, Interactive3DShape, useSettings } from '../browser_utils/Utils';
-import update from 'immutability-helper';
+import { RenderLayer, Interactive3DShape, useSettings } from '../browser_utils/Utils';
 import { SharedState, SetSharedState } from '../citybound';
 import { Gesture } from '../wasm32-unknown-unknown/release/cb_browser_ui';
 import { useState } from 'react';
 import colors from '../colors';
 import { vec3 } from 'gl-matrix';
+import { fitRoadDirections, roadDraftValid } from './roadInteraction';
 
-function moveControlPoint(projectId, gestureId, pointIdx, newPosition, doneMoving) {
-    window.cbRustBrowser.move_gesture_point(projectId, gestureId, pointIdx, [newPosition[0], newPosition[1]], doneMoving);
-
-    if (!doneMoving) {
-        return oldState => {
-            // optimistic update
-            let currentGesture = getGestureAsOf(oldState, projectId, gestureId);
-            if (currentGesture) {
-                let newPoints = [...currentGesture.points];
-                newPoints[pointIdx] = newPosition;
-
-                return update(oldState, {
-                    planning: {
-                        projects: {
-                            [projectId]: {
-                                ongoing: {
-                                    $set: { gestures: { [gestureId]: Object.assign(currentGesture, { points: newPoints }) } }
-                                }
-                            }
-                        }
-                    }
-                })
-            } else {
-                return s => s;
-            }
-        }
-    } else {
-        return s => s
-    }
+function moveControlPoint(tx,state, projectId, gestureId, pointIdx, newPosition, doneMoving) {
+    const intent = getGestureAsOf(state, projectId, gestureId)?.intent;
+    if (!intent || !Number.isFinite(newPosition[0]) || !Number.isFinite(newPosition[1])) return;
+    const kind = intent.Road ? 'Road' : intent.ActivePath ? 'ActivePath' : intent.Zone ? 'Zone' : null;
+    if (!kind) return;
+    const pathKey = kind === 'Zone' ? 'boundary' : 'path';
+    const path = intent[kind][pathKey];
+    if (!path || !path.corners[pointIdx]) return;
+    // Equivalent to EditArcLinePath::move_corner. Keep directions, material,
+    // lane configuration and every other corner, using the real set_intent API.
+    const corners = path.corners.map((corner, idx) => idx === pointIdx
+        ? { ...corner, position: [newPosition[0], newPosition[1]] } : corner);
+    const moved={ [kind]: { ...intent[kind], [pathKey]: { ...path, corners } } };
+    const next=kind==='Road'?fitRoadDirections(moved,window.cbRustBrowser):moved;
+    if(next&&(!next.Road||roadDraftValid(window.cbRustBrowser,next)))tx.set(projectId,gestureId,next,doneMoving,doneMoving); else tx.message("Invalid road: curve too tight or incomplete.");
 }
 
 function getGestureAsOf(state, projectId, gestureId) {
@@ -52,7 +38,8 @@ function getGestureAsOf(state, projectId, gestureId) {
     return state.planning.master.gestures[gestureId]?.[0];
 }
 
-export function ControlPoints({ state, currentProject, planningMode, editedGesture, setState, setEditedGesture, setAddToEnd }: {
+export function ControlPoints({ tx,state, currentProject, planningMode, editedGesture, setState, setEditedGesture, setAddToEnd }: {
+    tx:any;
     state: SharedState;
     currentProject: string;
     planningMode: string;
@@ -64,23 +51,26 @@ export function ControlPoints({ state, currentProject, planningMode, editedGestu
     return <>
         {Object.entries(gesturesFromAllRelevantPlans(state, currentProject)).flatMap(([gestureId, gesture]) => {
             let isRelevant = (gesture.intent.Road && planningMode === "roads")
-                || (gesture.intent.Zone && planningMode === "zoning");
+                || (gesture.intent.Zone && planningMode === "zoning") || (gesture.intent.ActivePath && planningMode === "paths");
             if (!isRelevant)
                 return [];
-            const path = gesture.intent.Road ? gesture.intent.Road.path : (gesture.intent.Zone ? gesture.intent.Zone.boundary : null);
+            const path = gesture.intent.Road ? gesture.intent.Road.path : (gesture.intent.ActivePath ? gesture.intent.ActivePath.path : (gesture.intent.Zone ? gesture.intent.Zone.boundary : null));
             if (!path)
                 return [];
             return [...path.corners.entries()].map(([pointIdx, corner]) => {
                 let isFirst = pointIdx == 0;
                 let isLast = pointIdx == path.corners.length - 1;
+                const controlPointId = `${gestureId}:control-point:${pointIdx}`;
                 return <ControlPointInteractable
+                    key={controlPointId}
+                    id={controlPointId}
                     point={corner.position}
                     isFirst={isFirst}
                     isLast={isLast}
                     fromMaster={gesture.fromMaster}
                     canvasFocused={!!editedGesture}
                     onMoved={(position, done) => {
-                        setState(moveControlPoint(currentProject, gestureId, pointIdx, position, done));
+                        moveControlPoint(tx,state, currentProject, gestureId, pointIdx, position, done);
                     }}
                     onEndClicked={(endClicked, clickedPos) => {
                         setEditedGesture(gestureId);
@@ -105,7 +95,7 @@ function gesturesFromAllRelevantPlans(state: SharedState, currentProject: string
         : []).reduce((coll, gestures) => Object.assign(coll, gestures), {});
 }
 
-function ControlPointInteractable({ point, isFirst, isLast, onMoved, canvasFocused, onEndClicked, ControlPointInstance, fromMaster, mesh }) {
+function ControlPointInteractable({ id, point, isFirst, isLast, onMoved, canvasFocused, onEndClicked, ControlPointInstance, fromMaster, mesh }) {
     const [hovered, setHovered] = useState<boolean>(false);
     const { moveVsClickPointDistance } = useSettings().planning;
 
@@ -119,6 +109,7 @@ function ControlPointInteractable({ point, isFirst, isLast, onMoved, canvasFocus
             ])
         }]} />
         <Interactive3DShape
+            id={id}
             shape={{
                 type: "circle",
                 center: [point[0], point[1], 0],
@@ -133,7 +124,7 @@ function ControlPointInteractable({ point, isFirst, isLast, onMoved, canvasFocus
                     else if (e.hover.end) setHovered(false);
                 }
 
-                if (e.drag) {
+                if (e.drag && (e.drag.button===undefined||e.drag.button===0)) {
                     if (e.drag.end) {
                         if ((isFirst || isLast) && vec3.dist(e.drag.end, e.drag.start) < moveVsClickPointDistance) {
                             onEndClicked(isLast, e.drag.end)

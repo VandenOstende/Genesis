@@ -27,6 +27,11 @@ pub struct Microtraffic {
 }
 
 impl Microtraffic {
+    /// A real changing signal schedule (not an always-permitted dead-end cap).
+    pub fn is_signalized(&self) -> bool {
+        self.timings.iter().any(|&green| green) && self.timings.iter().any(|&green| !green)
+    }
+
     pub fn new(timings: CVec<bool>) -> Self {
         Microtraffic {
             obstacles: CVec::new(),
@@ -79,6 +84,7 @@ use super::pathfinding::Link;
 #[derive(Copy, Clone)]
 pub struct LaneCar {
     pub trip: TripID,
+    pub vehicle: Option<::parking_occupancy::VehicleID>,
     pub as_obstacle: Obstacle,
     pub acceleration: f32,
     pub destination: pathfinding::PreciseLocation,
@@ -159,17 +165,17 @@ impl LaneLike for Lane {
         instant: Instant,
         world: &mut World,
     ) {
+        if _from.is_none() && car.vehicle.is_some() && self.pathfinding.location.is_none(){
+            car.trip.finish(TripResult{location_now:Some(self.id_as()),fate:TripFate::NoRoute},world);return;
+        }
         if let Some(self_as_location) = self.pathfinding.location {
             if car.destination.location == self_as_location
                 && *car.position >= car.destination.offset
             {
-                car.trip.finish(
-                    TripResult {
-                        location_now: None,
-                        fate: TripFate::Success(instant),
-                    },
-                    world,
-                );
+                if car.vehicle.is_some() {
+                    if _from.is_none(){car.trip.finish(TripResult{location_now:Some(self.id_as()),fate:TripFate::NoRoute},world);}
+                    else{car.trip.road_arrived(pathfinding::PreciseLocation{location:self_as_location,offset:*car.position},instant,world);}
+                }else{car.trip.finish(TripResult{location_now:None,fate:TripFate::Success(instant)},world);}
 
                 return;
             }
@@ -194,6 +200,9 @@ impl LaneLike for Lane {
             };
 
         if maybe_next_hop_interaction.is_some() || almost_there {
+            if _from.is_none() && ::economy::demand_trace::enabled() {
+                eprintln!("DEMAND|car|{}|{:?}|{:?}", instant.ticks(), car.trip.as_raw(), self.id.as_raw());
+            }
             let routed_car = LaneCar {
                 next_hop_interaction: maybe_next_hop_interaction.map(|hop| hop as u8),
                 ..car
@@ -209,6 +218,9 @@ impl LaneLike for Lane {
                     self.microtraffic.cars.insert(next_car_position, routed_car)
                 }
                 None => self.microtraffic.cars.push(routed_car),
+            }
+            if _from.is_none() && car.vehicle.is_some(){
+                if let Some(location)=self.pathfinding.location{car.trip.road_injected(pathfinding::PreciseLocation{location,offset:*car.position},instant,world);}
             }
         } else {
             car.trip.finish(
@@ -232,6 +244,7 @@ impl LaneLike for Lane {
 }
 
 impl Lane {
+    pub fn cancel_owned_trip(&mut self,trip:TripID,_world:&mut World){self.microtraffic.cars.retain(|c|c.trip!=trip);}
     pub fn on_signal_changed(&mut self, from: LaneID, new_green: bool, _: &mut World) {
         for interaction in self.connectivity.interactions.iter_mut() {
             match *interaction {
@@ -376,13 +389,8 @@ impl Temporal for Lane {
                 if car.destination.location == self_as_location
                     && *car.position >= car.destination.offset
                 {
-                    car.trip.finish(
-                        TripResult {
-                            location_now: None,
-                            fate: TripFate::Success(current_instant),
-                        },
-                        world,
-                    );
+                    if car.vehicle.is_some(){car.trip.road_arrived(pathfinding::PreciseLocation{location:self_as_location,offset:*car.position},current_instant,world);}
+                    else{car.trip.finish(TripResult{location_now:None,fate:TripFate::Success(current_instant)},world);}
 
                     false
                 } else {
@@ -464,6 +472,8 @@ impl Temporal for Lane {
         }
     }
 }
+
+impl SwitchLane{pub fn cancel_owned_trip(&mut self,trip:TripID,_world:&mut World){self.microtraffic.cars.retain(|c|c.trip!=trip);}}
 
 impl LaneLike for SwitchLane {
     fn add_car(

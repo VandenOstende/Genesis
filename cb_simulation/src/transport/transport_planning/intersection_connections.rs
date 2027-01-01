@@ -164,6 +164,7 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
             }
         }
 
+        let surface = intersection.surface;
         let connecting_lane_bundles = intersection
             .incoming
             .pairs()
@@ -211,7 +212,7 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
                                     )?
                                     .to_line_path_with_max_angle(0.6);
 
-                                    Some(LanePrototype(path, CVec::new()))
+                                    Some(LanePrototype(path, CVec::new(), surface))
                                 })
                                 .collect::<Vec<_>>()
                         } else {
@@ -241,7 +242,7 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
 
         fn compatible(lanes_a: &[LanePrototype], lanes_b: &[LanePrototype]) -> bool {
             lanes_a.iter().cartesian_product(lanes_b).all(
-                |(&LanePrototype(ref path_a, _), &LanePrototype(ref path_b, _))| {
+                |(&LanePrototype(ref path_a, _, _), &LanePrototype(ref path_b, _, _))| {
                     path_a.start().rough_eq_by(path_b.start(), 0.1)
                         || (!path_a.end().rough_eq_by(path_b.end(), 0.1)
                             && (path_a, path_b).intersect().is_empty())
@@ -364,7 +365,7 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
                 })
                 .collect();
 
-            for &mut LanePrototype(_, ref mut lane_timings) in lanes.iter_mut() {
+            for &mut LanePrototype(_, ref mut lane_timings, _) in lanes.iter_mut() {
                 *lane_timings = timings.clone()
             }
         }

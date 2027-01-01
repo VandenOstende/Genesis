@@ -55,6 +55,13 @@ impl Bakery {
     }
 }
 
+// Production adds output and consumes inputs. Negative inventory expresses
+// shortages to the existing market offer/task system, not decorative trips.
+fn production_stock_deltas(dt: Duration) -> (f32, f32, f32) {
+    let output = 300.0 * dt.as_days();
+    (output, -output * 0.1, -output * 0.05)
+}
+
 impl Household for Bakery {
     fn core(&self) -> &HouseholdCore {
         &self.core
@@ -99,20 +106,10 @@ impl Household for Bakery {
     }
 
     fn decay(&mut self, dt: Duration, _: &mut World) {
-        {
-            let baked = self.core.resources.mut_entry_or(BakedGoods, 0.0);
-            *baked += 300.0 * dt.as_days();
-        }
-
-        {
-            let flour = self.core.resources.mut_entry_or(Flour, 0.0);
-            *flour += 300.0 * 0.1 * dt.as_days();
-        }
-
-        {
-            let dairy = self.core.resources.mut_entry_or(DairyGoods, 0.0);
-            *dairy += 300.0 * 0.05 * dt.as_days();
-        }
+        let (baked, flour, dairy) = production_stock_deltas(dt);
+        *self.core.resources.mut_entry_or(BakedGoods, 0.0) += baked;
+        *self.core.resources.mut_entry_or(Flour, 0.0) += flour;
+        *self.core.resources.mut_entry_or(DairyGoods, 0.0) += dairy;
     }
 
     fn on_destroy(&mut self, world: &mut World) {
@@ -150,8 +147,14 @@ impl Sleeper for Bakery {
 }
 
 impl EvaluationRequester for Bakery {
-    fn expect_n_results(&mut self, _r: Resource, _n: u32, _: &mut World) {}
-    fn on_result(&mut self, _e: &EvaluatedSearchResult, _: &mut World) {}
+    fn expect_n_results(&mut self, resource: Resource, n: u32, world: &mut World) {
+        self.update_results(resource, &::economy::households::ResultAspect::SetTarget(n), world);
+    }
+
+    fn on_result(&mut self, result: &EvaluatedSearchResult, world: &mut World) {
+        self.update_results(result.resource,
+            &::economy::households::ResultAspect::AddDeals(result.evaluated_deals.clone()), world);
+    }
 }
 
 use transport::pathfinding::{RoughLocationID, RoughLocation, RoughLocationResolve};
@@ -188,3 +191,16 @@ pub fn setup(system: &mut ActorSystem) {
 
 mod kay_auto;
 pub use self::kay_auto::*;
+
+
+#[cfg(test)]
+mod production_tests {
+    use super::{production_stock_deltas, Duration};
+    #[test]
+    fn baking_consumes_real_flour_and_dairy_inventory() {
+        let (baked, flour, dairy) = production_stock_deltas(Duration::from_hours(24));
+        assert_eq!(baked, 300.0);
+        assert_eq!(flour, -30.0);
+        assert_eq!(dairy, -15.0);
+    }
+}

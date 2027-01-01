@@ -57,21 +57,17 @@ impl<C: Config> ConfigManager<C> {
     }
 }
 
-use std::{
-    collections::HashMap,
-    fs::File,
-    io::BufReader,
-    sync::mpsc::{Receiver, channel},
-};
+#[cfg(feature = "server")]
+use std::{collections::HashMap, cell::RefCell, time::{Instant as WallInstant, Duration as WallDuration}};
 use cb_time::actors::{Temporal, TemporalID};
-use cb_time::units::{Instant};
-#[cfg(feature = "server")]
-use notify::Watcher;
+use cb_time::units::Instant;
 
+// OS handles and heap pointers must never be embedded in the persisted actor.
+// This cache belongs to the current process/thread, not to the mmap save.
 #[cfg(feature = "server")]
-struct ConfigFileWatcherState {
-    receiver: Receiver<notify::DebouncedEvent>,
-    watcher: notify::FsEventWatcher,
+thread_local! {
+    static CONFIG_POLL: RefCell<HashMap<String, (WallInstant, Option<String>)>> =
+        RefCell::new(HashMap::new());
 }
 
 #[derive(Compact, Clone)]
@@ -79,8 +75,6 @@ pub struct ConfigFileWatcher<CD: Config + DeserializeOwned> {
     id: ConfigFileWatcherID<CD>,
     target: ConfigManagerID<CD>,
     file: CString,
-    #[cfg(feature = "server")]
-    state: kay::External<Option<ConfigFileWatcherState>>,
 }
 
 impl<CD: Config + DeserializeOwned> ConfigFileWatcher<CD> {
@@ -90,61 +84,46 @@ impl<CD: Config + DeserializeOwned> ConfigFileWatcher<CD> {
         file: &CString,
         _: &mut World,
     ) -> ConfigFileWatcher<CD> {
-        ConfigFileWatcher {
-            id,
-            target,
-            file: file.clone(),
-            #[cfg(feature = "server")]
-            state: kay::External::new(None),
+        ConfigFileWatcher { id, target, file: file.clone() }
+    }
+
+    #[cfg(feature = "server")]
+    fn read_and_apply(&mut self, only_if_changed: bool, world: &mut World) {
+        let path = (*self.file).to_owned();
+        let now = WallInstant::now();
+        if only_if_changed && CONFIG_POLL.with(|cache| cache.borrow().get(&path)
+            .map_or(false, |(last, _)| now.duration_since(*last) < WallDuration::from_secs(1))) {
+            return;
+        }
+        let previous = CONFIG_POLL.with(|cache| cache.borrow().get(&path).and_then(|(_, text)| text.clone()));
+        CONFIG_POLL.with(|cache| cache.borrow_mut().insert(path.clone(), (now, previous.clone())));
+        match std::fs::read_to_string(&path) {
+            Ok(text) if only_if_changed && previous.as_ref() == Some(&text) => {},
+            Ok(text) => match serde_yaml::from_str::<HashMap<Name, CD>>(&text) {
+                Ok(new_entries) => {
+                    self.target.update_all_entries(new_entries.into_iter().collect(), world);
+                    CONFIG_POLL.with(|cache| cache.borrow_mut().insert(path.clone(), (now, Some(text))));
+                    println!("Loaded configuration {:?}", path);
+                }
+                Err(error) => eprintln!("Keeping last valid configuration {:?}: {}", path, error),
+            },
+            Err(error) => eprintln!("Keeping last valid configuration {:?}: {}", path, error),
         }
     }
 
     pub fn reload(&mut self, world: &mut World) {
         #[cfg(feature = "server")]
-        {
-            let file = File::open(&*(self.file))
-                .expect(&format!("Couldn't find config file {:?}", &*self.file));
-            let reader = BufReader::new(file);
-            let new_entries: HashMap<Name, CD> =
-                serde_yaml::from_reader(reader).expect("parsing failed");
-            self.target
-                .update_all_entries(new_entries.into_iter().collect(), world);
-        }
+        self.read_and_apply(false, world);
     }
 }
 
 impl<CD: Config + DeserializeOwned> Temporal for ConfigFileWatcher<CD> {
     fn tick(&mut self, _dt: f32, _current_instant: Instant, world: &mut World) {
         #[cfg(feature = "server")]
-        {
-            let file_path = (*self.file).to_owned();
-            if self.state.is_none() {
-                self.reload(world);
-            };
-            let state = self.state.get_or_insert_with(|| {
-                let (tx, rx) = channel();
-                let mut watcher = notify::watcher(tx, std::time::Duration::from_secs(1)).unwrap();
-                watcher
-                    .watch(&file_path, notify::RecursiveMode::Recursive)
-                    .unwrap();
-                println!("Started watching config file . {:?}", &file_path);
-
-                ConfigFileWatcherState {
-                    receiver: rx,
-                    watcher,
-                }
-            });
-
-            match state.receiver.try_recv() {
-                Ok(event) => {
-                    println!("Config file updated. {:?} {:?}", &file_path, event);
-                    self.reload(world);
-                }
-                Err(_e) => {}
-            }
-        }
+        self.read_and_apply(true, world);
     }
 }
+
 
 pub trait ConfigUser<C: Config>: Actor {
     fn local_cache(&mut self) -> &mut CHashMap<Name, C>;

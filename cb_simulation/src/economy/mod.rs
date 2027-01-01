@@ -6,6 +6,7 @@ use planning::CBPlanManagerID;
 pub mod resources;
 pub mod market;
 pub mod households;
+pub mod demand_trace;
 pub mod immigration_and_development;
 
 pub fn setup(system: &mut ActorSystem) {

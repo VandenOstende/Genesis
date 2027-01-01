@@ -4,14 +4,18 @@ import { SharedState } from '../../citybound';
 import { useState } from 'react';
 import colors from '../../colors';
 import renderOrder from '../../renderOrder';
+import { getGestureAsOf } from '../GestureCanvas';
+import { insertRoadCorner, fitRoadDirections, roadDraftValid } from '../roadInteraction';
 
 // TODO: also make this work for generic gestures, not just roads
 
-export function insertControlPoint(projectId, gestureId, point, doneInserting) {
-    window.cbRustBrowser.insert_control_point(projectId, gestureId, [point[0], point[1]], doneInserting);
+export function insertControlPoint(tx,state, projectId, gestureId, anchor, point, doneInserting) {
+    const next = insertRoadCorner(getGestureAsOf(state, projectId, gestureId)?.intent, anchor, point);
+    const fitted=next&&fitRoadDirections(next,window.cbRustBrowser); if(fitted&&roadDraftValid(window.cbRustBrowser,fitted)) tx.set(projectId,gestureId,fitted,doneInserting,doneInserting);
 }
 
-export function InsertControlPointInteractable({ gestureId, centerLine, state, currentProject }: {
+export function InsertControlPointInteractable({ tx,gestureId, centerLine, state, currentProject }: {
+    tx:any;
     gestureId: string;
     centerLine: any;
     state: SharedState;
@@ -44,12 +48,12 @@ export function InsertControlPointInteractable({ gestureId, centerLine, state, c
             maxDistanceLeft: 2,
             maxDistanceRight: 2,
         }} zIndex={4} cursorHover="pointer" cursorActive="grabbing" onEvent={e => {
-            if (e.drag) {
+            if (e.drag && (e.drag.button===undefined||e.drag.button===0)) {
                 if (e.drag.end) {
-                    insertControlPoint(currentProject, gestureId, e.drag.end, true);
+                    insertControlPoint(tx,state, currentProject, gestureId, e.drag.projectedPosition || e.drag.start, e.drag.end, true);
                 }
                 else if (e.drag.now) {
-                    insertControlPoint(currentProject, gestureId, e.drag.now, false);
+                    insertControlPoint(tx,state, currentProject, gestureId, e.drag.projectedPosition || e.drag.start, e.drag.now, false);
                 }
             }
             if (e.hover) {

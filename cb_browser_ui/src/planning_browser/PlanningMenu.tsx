@@ -9,103 +9,55 @@ import { Toolbar } from '../toolbar';
 import { SharedState, ToToolPortal } from '../citybound';
 import { Intent } from '../wasm32-unknown-unknown/release/cb_browser_ui';
 import { useInputBinding } from '../browser_utils/Utils';
+import { applyHistoryAction, getHistoryAvailability } from './historyActions';
+import { RoadPresetCatalog } from './RoadPresetCatalog';
+import { ActivePathTools } from './ActivePathLayers';
+import { activePathIntent } from './activePaths';
+import type { PlanningMode } from './Planning';
+import { DEFAULT_ROAD_PRESET, getRoadPreset, selectedSurface, selectedVertical, roadIntentForPreset } from './roadPresets';
 
-export function PlanningMenu(
-    { state, currentProject, setCurrentProject, planningMode, setPlanningMode, intent, setIntent }:
-        { state: SharedState, currentProject: string | null, setCurrentProject: (project: string) => void, intent: Intent | null, setIntent: (intent: Intent | null) => void, planningMode: 'roads' | 'zoning' | null, setPlanningMode: (mode: 'roads' | 'zoning' | null) => void }) {
-
-    const startNewProject = useCallback(() => {
-        const projectId = uuid();
-        cbRustBrowser.start_new_project(projectId);
-        setCurrentProject(projectId);
-    }, [setCurrentProject])
-
-    const implementProject = useCallback(() => {
-        if (currentProject) {
-            cbRustBrowser.implement_project(currentProject);
-        }
-        setCurrentProject(null);
-    }, [currentProject, setCurrentProject]);
-
-    const undo = useCallback(() => {
-        if (currentProject) {
-            cbRustBrowser.undo(currentProject);
-            if (oldState.planning.canvasMode.currentGesture) {
-                const project = oldState.planning.projects[currentProject];
-                const lastHistoryStep = project && project.undoable_history[project.undoable_history.length - 2];
-                if (!lastHistoryStep || !lastHistoryStep.gestures[oldState.planning.canvasMode.currentGesture]) {
-                    return update(oldState, {
-                        planning: {
-                            canvasMode: {
-                                $unset: ['currentGesture', 'previousClick']
-                            }
-                        }
-                    });
-                }
-            }
-        }
-    }, [currentProject]);
-
-    const redo = useCallback(() => {
-        if (currentProject) cbRustBrowser.redo(currentProject);
-    }, [currentProject]);
-
-    useInputBinding({
-        [state.settings.planning.implementProjectKey.key]: implementProject,
-        [state.settings.planning.undoKey.key]: undo,
-        [state.settings.planning.redoKey.key]: redo,
-    });
-
+export function PlanningMenu({ state, planningMode, setPlanningMode, intent, setIntent, resetGesture, drawing, roadEdit, setRoadEdit, busy, canInspect, status, cancelDrawing }) {
     return <ToToolPortal>
-        {(currentProject || Object.keys(state.planning.projects).length > 0)
-            ? <Select
-                style={{ width: 180 }}
-                showSearch={true}
-                placeholder="Open a project"
-                optionFilterProp="children"
-                notFoundContent="No ongoing projects"
-                onChange={setCurrentProject}
-                value={state.planning.projects[currentProject] ? currentProject : (currentProject ? "Opening..." : undefined)}
-                dropdownRender={menu => (
-                    <div>
-                        <div style={{ padding: '8px', cursor: 'pointer' }} onClick={startNewProject}>
-                            <Icon type="plus" /> Start another project
-                            </div>
-                        <Divider style={{ margin: '4px 0' }} />
-                        {menu}
-                    </div>
-                )}
-            >{Object.keys(state.planning.projects).map(projectId =>
-                <Option value={projectId}>Project '{projectId.slice(0, 3).toUpperCase()}'</Option>
-            )}</Select>
-            : <Button type="primary" onClick={startNewProject}>Start new project</Button>}
-
-        {currentProject &&
-            <Button type="primary" onClick={implementProject} >Implement</Button>}
-
-        <Toolbar id="planning-history-toolbar"
-            options={{
-                undo: { description: "Undo", disabled: !state.planning.projects[currentProject] || !state.planning.projects[currentProject].undoable_history.length },
-                redo: { description: "Redo", disabled: !state.planning.projects[currentProject] || !state.planning.projects[currentProject].redoable_history.length },
-            }}
-            onChange={value => value == "undo" ? undo : redo}
-        />
-
-        {currentProject &&
-            <Toolbar id="planning-toolbar"
-                options={{ roads: { description: "Roads" }, zoning: { description: "Zoning" } }}
-                value={planningMode}
-                onChange={
-                    (mode) => {
-                        setPlanningMode(mode);
-                        if (mode === 'roads') {
-                            setIntent({ Road: cbRustBrowser.new_road_intent(1, 1) })
-                        } else {
-                            setIntent(null);
-                        }
-                    }
-                } />}
-        {currentProject && planningMode == "zoning" &&
+        <Toolbar id="main-toolbar"
+            options={{inspection:{description:"Inspection",disabled:drawing||(busy&&!canInspect)},roads:{description:"Roads",disabled:drawing||busy},zoning:{description:"Zones",disabled:drawing||busy},parking:typeof window.cbRustBrowser.parking_visual==='function'?{description:"Parking",disabled:drawing||busy}:null,paths:typeof window.cbRustBrowser.new_active_path_intent==='function'?{description:"Paths",color:"#b8a78a",disabled:drawing||busy}:null,bulldozer:{description:"Bulldozer",disabled:drawing||busy}}}
+            value={planningMode||'inspection'}
+            onChange={mode=>{
+                if(drawing||(busy&&!(mode==='inspection'&&canInspect)))return;
+                setPlanningMode(mode==='inspection'?null:mode);setRoadEdit(false);
+                setIntent(mode==='roads'?roadIntentForPreset(window.cbRustBrowser,DEFAULT_ROAD_PRESET.id):mode==='zoning'?{Zone:window.cbRustBrowser.new_zone_intent('Residential')}:mode==='parking'?{Parking:{corners:[]}}:mode==='paths'?activePathIntent(window.cbRustBrowser,'Foot'):null);
+            }} />
+        {planningMode!=="roads" && state.transport?.rendering?.tunnelCutaway && <div className="cb-direct-status" role="status">
+            <span>Underground cutaway active (flat terrain hidden around tunnels)</span>
+            <button type="button" id="road-cutaway-close" onClick={()=>window.cbReactApp.boundSetState(s=>window.update(s,{transport:{rendering:{tunnelCutaway:{$set:false}}}}))}>Close cutaway</button>
+        </div>}
+        {planningMode && <div className="cb-direct-status" role="status">
+            <span>{drawing?(status.startsWith('Draw at least')||status.startsWith('Invalid')?status:'Add points, then double-click to build.'):status}</span>
+            {drawing && <button type="button" onClick={cancelDrawing}>Cancel drawing</button>}
+            <button type="button" disabled title="Undo of built infrastructure is not yet available">Undo (WIP)</button>
+            <button type="button" disabled title="Redo of built infrastructure is not yet available">Redo (WIP)</button>
+        </div>}
+        {planningMode === "roads" &&
+            <RoadPresetCatalog intent={intent} drawing={drawing||busy} roadEdit={roadEdit} onEdit={setRoadEdit}
+                onSelect={id => {
+                    if (drawing||busy) return;
+                    const nextIntent = roadIntentForPreset(window.cbRustBrowser, id, selectedSurface(intent),selectedVertical(intent));
+                    if (nextIntent) { setRoadEdit(false); setIntent(nextIntent); }
+                }} onSurface={surface => {
+                    if (drawing||busy) return;
+                    const config = intent && intent.Road && intent.Road.lane_config;
+                    const preset = config && getRoadPreset(config.n_lanes_forward, config.n_lanes_backward);
+                    const nextIntent = roadIntentForPreset(window.cbRustBrowser, (preset || DEFAULT_ROAD_PRESET).id, surface,selectedVertical(intent));
+                    if (nextIntent) { setRoadEdit(false); setIntent(nextIntent); }
+                }} onVertical={vertical=>{
+                    if(drawing||busy)return;
+                    const c=intent?.Road?.lane_config;const preset=c&&getRoadPreset(c.n_lanes_forward,c.n_lanes_backward);
+                    const next=roadIntentForPreset(window.cbRustBrowser,(preset||DEFAULT_ROAD_PRESET).id,selectedSurface(intent),vertical);
+                    if(next){setRoadEdit(false);setIntent(next);}
+                }} cutaway={!!state.transport?.rendering?.tunnelCutaway} onCutaway={value=>{
+                    window.cbReactApp.boundSetState(s=>window.update(s,{transport:{rendering:{tunnelCutaway:{$set:value}}}}));
+                }} />}
+        {planningMode === "paths" && <ActivePathTools agents={state.transport.rendering.activeMobility||[]} intent={intent} busy={drawing||busy} master={state.planning.master} edit={roadEdit} onEdit={setRoadEdit} onSelect={kind=>{if(!drawing&&!busy){setRoadEdit(false);setIntent(activePathIntent(window.cbRustBrowser,kind));}}} />}
+        {planningMode == "zoning" &&
             <Toolbar id="zoning-toolbar"
                 options={{
                     Residential: { description: "Residential", color: toCSS(fromLinFloat(colors["Residential"])) },
@@ -116,7 +68,7 @@ export function PlanningMenu(
                     Administrative: { description: "Administrative", color: toCSS(fromLinFloat(colors["Administrative"])) }
                 }}
                 value={intent && intent.Zone && intent.Zone.config.land_use}
-                onChange={newLandUse => setIntent({ Zone: cbRustBrowser.new_zone_intent(newLandUse) })}
+                onChange={newLandUse => {if(!drawing&&!busy)setIntent({ Zone: cbRustBrowser.new_zone_intent(newLandUse) })}}
             />}
     </ToToolPortal>
 }

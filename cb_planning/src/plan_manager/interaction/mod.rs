@@ -83,6 +83,13 @@ impl<Logic: PlanningLogic> PlanManager<Logic> {
         known_result: &KnownPlanResultState<Logic::PrototypeKind>,
         world: &mut World,
     ) {
+        if !self.projects.contains_key(project_id) {
+            // Complete the asynchronous request even for an already-applied
+            // transaction; otherwise the browser awaits a preview forever.
+            ui.on_project_preview_update(project_id, self.master_plan.clone(),
+                self.master_result.update_for(known_result), ActionGroups::new(), world);
+            return;
+        }
         let (plan_history, maybe_result, maybe_actions) =
             self.try_ensure_preview(project_id, world);
 
@@ -94,6 +101,10 @@ impl<Logic: PlanningLogic> PlanManager<Logic> {
                 actions.clone(),
                 world,
             );
+        } else {
+            // Invalid temporary geometry must not freeze later previews.
+            ui.on_project_preview_update(project_id, self.master_plan.clone(),
+                self.master_result.update_for(known_result), ActionGroups::new(), world);
         }
     }
 
@@ -160,6 +171,7 @@ impl<Logic: PlanningLogic> PlanManager<Logic> {
         intent: &Logic::GestureIntent,
         _: &mut World,
     ) {
+        if !self.projects.contains_key(project_id) { return; }
         let new_gesture = Gesture::new(intent.clone());
 
         let new_step = Plan::from_gestures(Some((new_gesture_id, new_gesture)));
@@ -181,6 +193,16 @@ impl<Logic: PlanningLogic> PlanManager<Logic> {
         is_move_finished: bool,
         _: &mut World,
     ) {
+        // A browser action may arrive after the player changes/removes a
+        // project or another planner implements it. Ignore stale references.
+        let exists = self.projects.get(project_id).map_or(false, |project| {
+            self.master_plan.gestures.contains_key(gesture_id)
+                || project.current_history().iter().any(|step| step.gestures.contains_key(gesture_id))
+        });
+        if !exists {
+            return;
+        }
+
         let current_change = {
             let current_gesture = self.get_current_version_of(gesture_id, project_id);
 

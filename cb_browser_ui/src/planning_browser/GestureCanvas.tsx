@@ -1,38 +1,54 @@
 import * as React from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import { Interactive3DShape, useSettings } from '../browser_utils/Utils';
 import { vec3 } from 'gl-matrix';
 import uuid from '../uuid';
 import { SharedState } from '../citybound';
+import { snapRoadPoint, fitRoadDirections, roadDraftValid } from './roadInteraction';
+import { snapActivePoint } from './activePaths';
 
-export default function GestureCanvas({ state, currentProject, editedGesture, setEditedGesture, intent, addToEnd, setAddToEnd }: { state: SharedState, currentProject, editedGesture, setEditedGesture, intent, addToEnd, setAddToEnd }) {
+export default function GestureCanvas({ tx, state, currentProject, editedGesture, setEditedGesture, latestIntent, roadEditRef, addToEnd, setAddToEnd }: { tx:any, state: SharedState, currentProject, editedGesture, setEditedGesture, latestIntent, roadEditRef, addToEnd, setAddToEnd }) {
     const { finishGestureDistance } = useSettings().planning;
 
-    const [previousClick, setPreviousClick] = useState<[number, number, number] | null>(null);
+    const lastClick = useRef<[number, number] | null>(null);
+    const setPreviousClick = (point) => {lastClick.current=point?[point[0],point[1]]:null;};
 
     const startNewGesture = useCallback((startPoint: [number, number, number]) => {
+        const intent = latestIntent.current;
+        if (!intent || ((intent.Road || intent.ActivePath) && roadEditRef.current)) return;
         let gestureId = uuid();
 
-        window.cbRustBrowser.start_new_gesture(
+        if(!tx.start(
             currentProject,
             gestureId,
             window.cbRustBrowser.with_control_point_added(intent, [startPoint[0], startPoint[1]], true)
-        );
+        )) return;
 
         setEditedGesture(gestureId);
         setAddToEnd(true);
         setPreviousClick(startPoint)
-    }, [setEditedGesture, setAddToEnd, setPreviousClick, currentProject, intent]);
+    }, [setEditedGesture, setAddToEnd, setPreviousClick, currentProject, latestIntent]);
 
     const finishGesture = useCallback(() => {
+        if(!tx.finish(currentProject,editedGesture))return;
         setEditedGesture(null);
         setPreviousClick(null);
-    }, [setEditedGesture, setPreviousClick]);
+    }, [setEditedGesture, setPreviousClick,tx,currentProject,editedGesture]);
 
     const addControlPoint = useCallback((point: [number, number, number], doneAdding) => {
         const currentIntent = getGestureAsOf(state, currentProject, editedGesture)?.intent;
         if (currentIntent) {
-            window.cbRustBrowser.set_intent(currentProject, editedGesture, window.cbRustBrowser.with_control_point_added(currentIntent, [point[0], point[1]], addToEnd), doneAdding);
+            const added=window.cbRustBrowser.with_control_point_added(currentIntent, [point[0], point[1]], addToEnd);
+            const next=currentIntent.Road?fitRoadDirections(added,window.cbRustBrowser):added;
+            if(!next || (next.Road&&!roadDraftValid(window.cbRustBrowser,next))) {
+                // Hover right on the committed endpoint: remove stale preview
+                // instead of sending a duplicate/zero-length road.
+                if(!doneAdding)tx.set(currentProject,editedGesture,currentIntent,false);
+                if(next)tx.message("Invalid road: incomplete, too tight or crossing itself. Use separate connected roads.");
+                return false;
+            }
+            if(tx.status?.startsWith("Invalid road:"))tx.message("Add points, then double-click to build.");
+            return tx.set(currentProject, editedGesture, next, doneAdding);
         } else {
             console.error("Couldn't get existing gesture state for gesture:" + editedGesture);
         }
@@ -49,26 +65,29 @@ export default function GestureCanvas({ state, currentProject, editedGesture, se
         cursorActive="pointer"
         onEvent={e => {
             if (e.hover && e.hover.now) {
-                if (editedGesture) addControlPoint(e.hover.now, false);
+                if (editedGesture) { const i = getGestureAsOf(state, currentProject, editedGesture)?.intent; const point = i?.Road ? (i.Road.vertical&&i.Road.vertical!=="Ground"?e.hover.now:snapRoadPoint(window.cbRustBrowser, state.planning.rendering.roadInfos, e.hover.now, editedGesture)) : i?.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,i,e.hover.now,editedGesture) : e.hover.now; addControlPoint(point, false); }
             }
-            if (e.drag && e.drag.end) {
+            if (e.drag && e.drag.end && (e.drag.button===undefined||e.drag.button===0) && vec3.dist(e.drag.start,e.drag.end)<finishGestureDistance) {
                 if (editedGesture) {
-                    if (previousClick
-                        && vec3.dist(e.drag.end, previousClick) < finishGestureDistance) {
+                    const i = getGestureAsOf(state, currentProject, editedGesture)?.intent;
+                    const point = i?.Road ? (i.Road.vertical&&i.Road.vertical!=="Ground"?e.drag.end:snapRoadPoint(window.cbRustBrowser, state.planning.rendering.roadInfos, e.drag.end, editedGesture)) : i?.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,i,e.drag.end,editedGesture) : e.drag.end;
+                    const corners=i?.Road?.path?.corners||i?.ActivePath?.path?.corners||i?.Zone?.boundary?.corners||i?.Parking?.corners?.map(position=>({position}));
+                    const committedEnd=corners && corners[addToEnd?corners.length-1:0]?.position;
+                    const last=lastClick.current||committedEnd;
+                    if (last && Math.hypot(point[0]-last[0],point[1]-last[1]) < finishGestureDistance) {
                         finishGesture();
                     } else {
-                        setPreviousClick(e.drag.end);
-                        addControlPoint(e.drag.end, true);
+                        if(addControlPoint(point, true))setPreviousClick(point);
                     }
-                } else if (intent) {
-                    setPreviousClick(e.drag.end);
-                    startNewGesture(e.drag.end);
+                } else if (latestIntent.current) {
+                    const point = latestIntent.current.Road ? (latestIntent.current.Road.vertical&&latestIntent.current.Road.vertical!=="Ground"?e.drag.end:snapRoadPoint(window.cbRustBrowser, state.planning.rendering.roadInfos, e.drag.end)) : latestIntent.current.ActivePath ? snapActivePoint(window.cbRustBrowser,state.planning.master,latestIntent.current,e.drag.end) : e.drag.end;
+                    startNewGesture(point);
                 }
             }
         }} />
 }
 
-function getGestureAsOf(state, projectId, gestureId) {
+export function getGestureAsOf(state, projectId, gestureId) {
     if (projectId && state.planning.projects[projectId]) {
         let project = state.planning.projects[projectId];
         for (let i = project.undoable_history.length - 1; i >= 0; i--) {

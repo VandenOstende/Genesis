@@ -1,4 +1,4 @@
-use kay::{World, Actor};
+use kay::{World, Actor, TypedID};
 use transport::lane::{Lane, LaneID};
 use transport::lane::connectivity::Interaction;
 
@@ -7,6 +7,9 @@ CommunicatedRoutingEntry, RoughLocation, RoughLocationResolve, PreciseLocation, 
 use super::trip::{TripResult, TripFate};
 
 impl Link for Lane {
+    fn on_native_location_changed(&self,world:&mut World){
+        if self.construction.grade.has_ground_frontage()&&!self.connectivity.on_intersection{::parking_occupancy::ParkingDirectoryID::local_first(world).update_lane_location(self.id,self.pathfinding.location,world);}
+    }
     fn core(&self) -> &PathfindingCore {
         &self.pathfinding
     }
@@ -33,6 +36,9 @@ impl Link for Lane {
 
     fn can_be_landmark(&self) -> bool {
         !self.connectivity.on_intersection
+    }
+    fn can_seed_grade_landmark(&self)->bool {
+        self.construction.grade.is_flat()&&!self.construction.grade.has_ground_frontage()&&!self.connectivity.on_intersection
     }
 
     fn map_connected_link_to_idx(&self, link: LinkID) -> Option<usize> {

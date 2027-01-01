@@ -10,11 +10,13 @@ use super::lane::{Lane, LaneID, SwitchLane, SwitchLaneID};
 use super::lane::connectivity::Interaction;
 use super::microtraffic::LaneLikeID;
 
-use cb_planning::Prototype;
+use cb_planning::{Prototype, PrototypeID};
+use super::lane::grade::LaneGrade;
+use super::transport_planning::vertical_planning::RoadLevel;
 use cb_planning::construction::{Constructable, ConstructableID};
 use planning::{CBConstructionID, CBPrototypeKind};
 use super::transport_planning::{
-    RoadPrototype, LanePrototype, SwitchLanePrototype, IntersectionPrototype,
+    RoadPrototype, LanePrototype, SwitchLanePrototype, IntersectionPrototype, RoadSurface,
 };
 
 use cb_util::log::debug;
@@ -25,34 +27,48 @@ use dimensions::{LANE_CONNECTION_TOLERANCE, MAX_SWITCHING_LANE_DISTANCE, MIN_SWI
 impl RoadPrototype {
     pub fn construct(
         &self,
+        prototype: PrototypeID,
         report_to: CBConstructionID,
         world: &mut World,
     ) -> CVec<ConstructableID<CBPrototypeKind>> {
         match *self {
-            RoadPrototype::Lane(LanePrototype(ref path, _)) => {
+            RoadPrototype::GradeLane(ref lane,grade)=>RoadPrototype::Lane(lane.clone()).construct_with_grade(grade,report_to,world),
+            RoadPrototype::GradeSwitch(ref lane,grade)=>RoadPrototype::SwitchLane(lane.clone()).construct_with_grade(grade,report_to,world),
+            RoadPrototype::GradeIntersection(ref i,grade)=>RoadPrototype::Intersection(i.clone()).construct_with_grade(grade,report_to,world),
+            _=>self.construct_with_grade(LaneGrade::flat(prototype,RoadLevel::Ground),report_to,world)
+        }
+    }
+
+    /// Research entry point used only by the isolated native actor harness.
+    /// No ordinary gameplay plan currently yields any elevated actor.
+    pub(crate) fn construct_with_grade(&self, grade:LaneGrade, report_to:CBConstructionID, world:&mut World)
+        -> CVec<ConstructableID<CBPrototypeKind>> {
+        match *self {
+            RoadPrototype::Lane(LanePrototype(ref path, _, surface)) => {
                 vec![
-                    LaneID::spawn_and_connect(path.clone(), false, CVec::new(), report_to, world)
+                    LaneID::spawn_and_connect(path.clone(), false, false, CVec::new(), surface, grade, report_to, world)
                         .into(),
                 ]
                 .into()
             }
-            RoadPrototype::SwitchLane(SwitchLanePrototype(ref path)) => {
-                vec![SwitchLaneID::spawn_and_connect(path.clone(), report_to, world).into()].into()
+            RoadPrototype::SwitchLane(SwitchLanePrototype(ref path, surface)) => {
+                vec![SwitchLaneID::spawn_and_connect(path.clone(), surface, grade, report_to, world).into()].into()
             }
-            RoadPrototype::Intersection(IntersectionPrototype {
-                ref connecting_lanes,
-                ..
-            }) => {
-                let ids = connecting_lanes
+            RoadPrototype::Intersection(ref intersection) => {
+                let signal_controlled = intersection.is_signalized_junction();
+                let ids = intersection.connecting_lanes
                     .values()
                     .flat_map(|group| {
                         group
                             .iter()
-                            .map(|&LanePrototype(ref path, ref timings)| {
+                            .map(|&LanePrototype(ref path, ref timings, surface)| {
                                 LaneID::spawn_and_connect(
                                     path.clone(),
                                     true,
+                                    signal_controlled,
                                     timings.clone(),
+                                    surface,
+                                    grade,
                                     report_to,
                                     world,
                                 )
@@ -70,7 +86,8 @@ impl RoadPrototype {
 
                 ids.into_iter().map(std::convert::Into::into).collect()
             }
-            RoadPrototype::PavedArea(_) => CVec::new(),
+            RoadPrototype::PavedArea(_) | RoadPrototype::StructureReservation(_) => CVec::new(),
+            RoadPrototype::GradeLane(..)|RoadPrototype::GradeSwitch(..)|RoadPrototype::GradeIntersection(..)=>unreachable!("grade prototype must dispatch through normal construct"),
         }
     }
 }
@@ -78,10 +95,11 @@ impl RoadPrototype {
 impl Constructable<CBPrototypeKind> for Lane {
     fn morph(
         &mut self,
-        _new_prototype: &Prototype<CBPrototypeKind>,
+        new_prototype: &Prototype<CBPrototypeKind>,
         report_to: CBConstructionID,
         world: &mut World,
     ) {
+        self.construction.grade.prototype = new_prototype.id;
         report_to.action_done(self.id_as(), world);
     }
     fn destruct(&mut self, report_to: CBConstructionID, world: &mut World) -> Fate {
@@ -93,10 +111,11 @@ impl Constructable<CBPrototypeKind> for Lane {
 impl Constructable<CBPrototypeKind> for SwitchLane {
     fn morph(
         &mut self,
-        _new_prototype: &Prototype<CBPrototypeKind>,
+        new_prototype: &Prototype<CBPrototypeKind>,
         report_to: CBConstructionID,
         world: &mut World,
     ) {
+        self.construction.grade.prototype = new_prototype.id;
         report_to.action_done(self.id_as(), world);
     }
     fn destruct(&mut self, report_to: CBConstructionID, world: &mut World) -> Fate {
@@ -109,16 +128,18 @@ impl Constructable<CBPrototypeKind> for SwitchLane {
 pub struct ConstructionInfo {
     pub length: f32,
     pub path: LinePath,
+    pub grade: LaneGrade,
     pub progress: f32,
     unbuilding_for: Option<CBConstructionID>,
     disconnects_remaining: u8,
 }
 
 impl ConstructionInfo {
-    pub fn from_path(path: LinePath) -> Self {
+    pub fn from_path(path: LinePath, grade: LaneGrade) -> Self {
         ConstructionInfo {
             length: path.length(),
             path,
+            grade,
             progress: 0.0,
             unbuilding_for: None,
             disconnects_remaining: 0,
@@ -136,7 +157,10 @@ impl Lane {
         id: LaneID,
         path: &LinePath,
         on_intersection: bool,
+        signal_controlled: bool,
         timings: &CVec<bool>,
+        surface: RoadSurface,
+        grade: LaneGrade,
         report_to: CBConstructionID,
         world: &mut World,
     ) -> Lane {
@@ -145,19 +169,20 @@ impl Lane {
             path.start(),
             path.end(),
             path.length(),
+            grade,
             true,
             world,
         );
-        if !on_intersection {
-            SwitchLaneID::global_broadcast(world).connect_switch_to_normal(id, path.clone(), world);
+        if !on_intersection && grade.is_flat() {
+            SwitchLaneID::global_broadcast(world).connect_switch_to_normal(id, path.clone(), grade, world);
         }
         report_to.action_done(id.into(), world);
-        Lane::spawn(id, path, on_intersection, timings, world)
+        Lane::spawn(id, path, on_intersection, signal_controlled, timings, surface, grade, world)
     }
 
     pub fn start_connecting_overlaps(&mut self, lanes: &CVec<LaneID>, world: &mut World) {
         for &lane_id in lanes.iter() {
-            lane_id.connect_overlaps(self.id, self.construction.path.clone(), true, world);
+            lane_id.connect_overlaps(self.id, self.construction.path.clone(), self.construction.grade, true, world);
         }
     }
 
@@ -167,6 +192,7 @@ impl Lane {
         other_start: P2,
         other_end: P2,
         other_length: N,
+        other_grade: LaneGrade,
         reply_needed: bool,
         world: &mut World,
     ) {
@@ -176,7 +202,7 @@ impl Lane {
 
         let mut connected = false;
 
-        if other_start.rough_eq_by(self.construction.path.end(), LANE_CONNECTION_TOLERANCE) {
+        if self.construction.grade.allows_next(other_grade) && other_start.rough_eq_by(self.construction.path.end(), LANE_CONNECTION_TOLERANCE) {
             connected = true;
 
             let already_a_partner =
@@ -197,7 +223,7 @@ impl Lane {
             ::transport::pathfinding::Link::on_connect(self);
         }
 
-        if other_end.rough_eq_by(self.construction.path.start(), LANE_CONNECTION_TOLERANCE) {
+        if other_grade.allows_next(self.construction.grade) && other_end.rough_eq_by(self.construction.path.start(), LANE_CONNECTION_TOLERANCE) {
             connected = true;
 
             let already_a_partner =
@@ -225,6 +251,7 @@ impl Lane {
                 path.start(),
                 path.end(),
                 path.length(),
+                self.construction.grade,
                 false,
                 world,
             );
@@ -235,9 +262,11 @@ impl Lane {
         &mut self,
         other_id: LaneID,
         other_path: &LinePath,
+        other_grade: LaneGrade,
         reply_needed: bool,
         world: &mut World,
     ) {
+        if !self.construction.grade.can_share_level(other_grade) { return; }
         let &(ref lane_band, ref lane_outline) = {
             let band = Band::new(self.construction.path.clone(), 4.5);
             let outline = band.outline();
@@ -317,12 +346,12 @@ impl Lane {
         }
 
         if reply_needed {
-            other_id.connect_overlaps(self.id, self.construction.path.clone(), false, world);
+            other_id.connect_overlaps(self.id, self.construction.path.clone(), self.construction.grade, false, world);
         }
     }
 
     pub fn connect_to_switch(&mut self, other_id: SwitchLaneID, world: &mut World) {
-        other_id.connect_switch_to_normal(self.id, self.construction.path.clone(), world);
+        if self.construction.grade.is_flat() { other_id.connect_switch_to_normal(self.id, self.construction.path.clone(), self.construction.grade, world); }
     }
 
     pub fn add_switch_lane_interaction(&mut self, interaction: Interaction, _: &mut World) {
@@ -475,7 +504,7 @@ impl Lane {
         world: &mut World,
     ) {
         if let Some(location) = self.pathfinding.location {
-            if !self.connectivity.on_intersection {
+            if !self.connectivity.on_intersection && self.construction.grade.has_ground_frontage() {
                 let path = &self.construction.path;
                 let distance = path.distance_to(lot_position);
 
@@ -510,12 +539,14 @@ impl SwitchLane {
     pub fn spawn_and_connect(
         id: SwitchLaneID,
         path: &LinePath,
+        surface: RoadSurface,
+        grade: LaneGrade,
         report_to: CBConstructionID,
         world: &mut World,
     ) -> SwitchLane {
         LaneID::global_broadcast(world).connect_to_switch(id, world);
 
-        let lane = SwitchLane::spawn(id, path, world);
+        let lane = SwitchLane::spawn(id, path, surface, grade, world);
         super::ui::on_build_switch(&lane, world);
 
         report_to.action_done(id.into(), world);
@@ -527,8 +558,10 @@ impl SwitchLane {
         &mut self,
         other_id: LaneID,
         other_path: &LinePath,
+        other_grade: LaneGrade,
         world: &mut World,
     ) {
+        if !self.construction.grade.can_share_level(other_grade) { return; }
         let projections = (
             other_path.project_with_max_distance(
                 self.construction.path.start(),

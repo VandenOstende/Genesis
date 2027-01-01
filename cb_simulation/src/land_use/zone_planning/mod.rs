@@ -139,6 +139,9 @@ pub fn calculate_prototypes(
     #[derive(Clone, PartialEq, Eq, Hash, Debug)]
     enum ZoneEmbeddingLabel {
         Paved(PrototypeID),
+        Structure(PrototypeID),
+        Parking(PrototypeID,u8),
+        ActivePath(PrototypeID),
         Building(GestureID, StepID),
         Zone(ZoneConfig, GestureID, StepID),
     };
@@ -153,6 +156,13 @@ pub fn calculate_prototypes(
         } = *prototype
         {
             zone_embedding.insert(area.clone(), ZoneEmbeddingLabel::Paved(id))
+        } else if let CBPrototypeKind::Road(RoadPrototype::StructureReservation(ref area)) = prototype.kind {
+            zone_embedding.insert(area.clone(), ZoneEmbeddingLabel::Structure(prototype.id));
+        } else if let CBPrototypeKind::Parking(ref parking) = prototype.kind {
+            zone_embedding.insert(parking.area.clone(), ZoneEmbeddingLabel::Parking(prototype.id,0));
+            for apron in &parking.apron {zone_embedding.insert(apron.clone(),ZoneEmbeddingLabel::Parking(prototype.id,1));}
+        } else if let CBPrototypeKind::ActivePath(ref path) = prototype.kind {
+            zone_embedding.insert(path.area.clone(), ZoneEmbeddingLabel::ActivePath(prototype.id));
         }
     }
 
@@ -182,7 +192,7 @@ pub fn calculate_prototypes(
                         }))
                         .and(AreaFilter::Function(Box::new(|labels| {
                             labels.iter().all(|label| match label {
-                                ZoneEmbeddingLabel::Paved(_) => false,
+                                ZoneEmbeddingLabel::Paved(_) | ZoneEmbeddingLabel::Structure(_) | ZoneEmbeddingLabel::Parking(..) | ZoneEmbeddingLabel::ActivePath(_) => false,
                                 _ => true,
                             })
                         }))),
@@ -210,7 +220,7 @@ pub fn calculate_prototypes(
                                 .chain(piece_area_label.right_labels)
                         })
                         .filter(|label| match label {
-                            ZoneEmbeddingLabel::Paved(_) => true,
+                            ZoneEmbeddingLabel::Paved(_) | ZoneEmbeddingLabel::Structure(_) | ZoneEmbeddingLabel::Parking(..) => true,
                             _ => false,
                         })
                         .unique()
@@ -253,7 +263,7 @@ pub fn calculate_prototypes(
     ];
 
     for prototype in current_result.prototypes.values() {
-        if let CBPrototypeKind::Road(RoadPrototype::Lane(LanePrototype(ref path, _))) =
+        if let CBPrototypeKind::Road(RoadPrototype::Lane(LanePrototype(ref path, _, _))) =
             prototype.kind
         {
             let distance = (path.start() - P2::new(0.0, 0.0)).norm();
@@ -384,7 +394,7 @@ pub fn calculate_prototypes(
                 .and(AreaFilter::Function(Box::new(|labels| {
                     labels.iter().all(|label| match label {
                         ZoneEmbeddingLabel::Building(..) => false,
-                        ZoneEmbeddingLabel::Paved(_) => false,
+                        ZoneEmbeddingLabel::Paved(_) | ZoneEmbeddingLabel::Structure(_) | ZoneEmbeddingLabel::Parking(..) | ZoneEmbeddingLabel::ActivePath(_) => false,
                         _ => true,
                     })
                 }))),

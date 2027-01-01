@@ -19,7 +19,7 @@ export const settingSpec = {
     scrollingPans: { default: false, description: "Meaning of scrolling", falseDescription: "Zooming", trueDescription: "Panning (For Multitouch Trackpad)" },
     pinchToZoom: { default: true, description: "Pinch‑to‑zoom", falseDescription: "Off", trueDescription: "On" },
     zoomSensitivity: { default: 0.3, min: -10, max: 10, step: 0.1, description: "Zoom sensitivity" },
-    mousePanKey: { default: { key: 'shift' }, description: "Pan with mouse" },
+    mousePanKey: { default: { key: 'shift' }, description: "Optional pan modifier (middle-drag always works)" },
     panXSensitivity: { default: 1, min: -10, max: 10, step: 0.1, description: "Pan sensitivity ↔︎" },
     panYSensitivity: { default: 1, min: -10, max: 10, step: 0.1, description: "Pan sensitivity ↕︎" },
     keyboardPanKeyForward: { default: { key: 'up' }, description: "Pan ↑" },
@@ -27,7 +27,7 @@ export const settingSpec = {
     keyboardPanKeyLeft: { default: { key: 'left' }, description: "Pan ←" },
     keyboardPanKeyRight: { default: { key: 'right' }, description: "Pan →" },
     keyboardPanSpeed: { default: 0.6, min: -10, max: 10, step: 0.1, description: "Pan keys speed" },
-    rotateKey: { default: { key: 'alt' }, description: "Rotate with mouse" },
+    rotateKey: { default: { key: 'alt' }, description: "Optional rotate modifier (right-drag always works)" },
     rotateXSensitivity: { default: 1, min: -10, max: 10, step: 0.1, description: "Rotate sensitivity ↔︎" },
     rotateYSensitivity: { default: 1, min: -10, max: 10, step: 0.1, description: "Rotate sensitivity ↕︎" },
     verticalFov: { default: 0.3, description: "Fisheye", min: 0.1, max: 0.9, step: 0.02 }
@@ -35,7 +35,21 @@ export const settingSpec = {
 
 const MIN_DISTANCE = 10;
 
+// Lost key-up is normal on Alt+Tab, window deactivation and hidden tabs.
+// Reset only transient input; keep actual camera position and settings.
+export function resetTransientInput(setState) {
+    setState(oldState => ({camera:{...oldState.camera,panning:false,rotating:false,zooming:false,keyboardPanning:{x:0,y:0},lastMousePos:null,headingDistanceAtGestureStart:null,gestureClientPos:null}}));
+}
+function modifierReleased(event, key) {
+    const prop={alt:'altKey',option:'altKey',shift:'shiftKey',ctrl:'ctrlKey',control:'ctrlKey',meta:'metaKey',command:'metaKey'}[key];
+    return !!prop && event[prop] === false;
+}
 export function bindInputs(state, setState) {
+    const reset=()=>resetTransientInput(setState);
+    window.addEventListener('blur',reset);
+    window.addEventListener('pagehide',reset);
+    window.addEventListener('genesis-input-reset',reset);
+    document.addEventListener('visibilitychange',reset);
     const inputActions = {
         "startRotateCamera": () => setState(oldState => update(oldState, {
             camera: { rotating: { $set: true } }
@@ -90,6 +104,7 @@ export function bindInputs(state, setState) {
 
     document.addEventListener("gesturechange", e => {
         setState(oldState => {
+            if(!oldState.camera.headingDistanceAtGestureStart || !oldState.camera.gestureClientPos) return null;
             const delta = e.scale - 1.0;
             const scaledDelta = delta * oldState.settings.camera.zoomSensitivity / 3.0
             const scaledMul = Math.max(1.0 + scaledDelta, 0.01);
@@ -136,7 +151,7 @@ export function bindInputs(state, setState) {
 export function onWheel(e, state, setState) {
     const { distance, heading } = state.camera;
 
-    if (state.camera.rotating) {
+    if (state.camera.rotating && !modifierReleased(e,state.settings.camera.rotateKey.key)) {
         const deltaY = -e.deltaY * state.settings.camera.rotateYSensitivity / 100;
         const deltaX = e.deltaX * state.settings.camera.rotateXSensitivity / 100;
 
@@ -171,7 +186,45 @@ export function onWheel(e, state, setState) {
     }
 }
 
+// Right-button rotation uses client-pixel deltas supplied by Stage. It is
+// independent of keyboard modifier state, so wheel zoom remains available.
+export function rotateByDrag(dx, dy, setState) {
+    setState(oldState => update(oldState, {
+        camera: {
+            pitch: { $apply: pitch => Math.max(0.01, Math.min(0.49 * Math.PI, pitch + dy * oldState.settings.camera.rotateYSensitivity / 100)) },
+            heading: { $apply: heading => (heading - dx * oldState.settings.camera.rotateXSensitivity / 100) % (2 * Math.PI) }
+        }
+    }));
+}
+
+// Same scale and sensitivities as the established Shift+mouse pan.
+// The middle mouse button is an independent way to move the map.
+export function panByDrag(dx, dy, setState) {
+    setState(oldState => {
+        const {distance, heading} = oldState.camera;
+        const {panXSensitivity, panYSensitivity} = oldState.settings.camera;
+        const forward = vec3.fromValues(Math.cos(heading), Math.sin(heading), 0);
+        const sideways = vec3.fromValues(-Math.sin(heading), Math.cos(heading), 0);
+        const deltaForward = vec3.scale(vec3.create(), forward, dy * panYSensitivity);
+        const delta = vec3.scaleAndAdd(vec3.create(), deltaForward, sideways, dx * panXSensitivity);
+        return update(oldState, {
+            camera: {
+                target: { $apply: target => vec3.scaleAndAdd(vec3.create(), target, delta, distance / 200) }
+            }
+        });
+    });
+}
+
+export function resetMouseTracking(setState) {
+    setState(oldState => update(oldState, { camera: { lastMousePos: { $set: null } } }));
+}
+
 export function onMouseMove(e, state, setState) {
+    // Recover even when the OS/browser lost the blur notification itself.
+    if ((state.camera.rotating && modifierReleased(e,state.settings.camera.rotateKey.key)) ||
+        (state.camera.panning && modifierReleased(e,state.settings.camera.mousePanKey.key))) {
+        resetTransientInput(setState);return;
+    }
     const { distance, heading } = state.camera;
 
     if (state.camera.lastMousePos) {
@@ -210,6 +263,7 @@ export function onMouseMove(e, state, setState) {
 export function onFrame(state, setState) {
 
     if (state.camera.keyboardPanning.x || state.camera.keyboardPanning.y) {
+        if(document.hidden || !document.hasFocus()){resetTransientInput(setState);return;}
         const { distance, heading } = state.camera;
 
         const distanceBasedMultiplier = distance / 200;

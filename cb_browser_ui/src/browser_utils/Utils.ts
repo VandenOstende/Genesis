@@ -11,7 +11,7 @@ export function fmtId(id) {
     return shortType + " #" + instance;// + "v" + version + "@" + machine;
 }
 
-import React, { useContext, useEffect } from 'react';
+import React, { useContext, useEffect, useLayoutEffect } from 'react';
 
 // TODO: move this to Monet and Stage respectively
 
@@ -49,7 +49,17 @@ export const Interactive3DContext = React.createContext({});
 
 export function Interactive3DShape(props) {
     const interactiveShapes = useContext(Interactive3DContext);
-    interactiveShapes.push(props);
+    // Child-local updates reuse the parent's collection until its next render.
+    // Keep one current callback per ID; otherwise Stage can select an earlier
+    // (stale) road preset callback before the next simulation frame.
+    const existing = props.id == null ? -1 : interactiveShapes.findIndex(shape => shape.id === props.id);
+    if (existing < 0) interactiveShapes.push(props);
+    else interactiveShapes[existing] = props;
+    // Child-local mode changes may unmount an old tool before the parent re-renders.
+    useLayoutEffect(() => () => {
+        const index = props.id == null ? interactiveShapes.indexOf(props) : interactiveShapes.findIndex(shape => shape.id === props.id);
+        if (index >= 0) interactiveShapes.splice(index, 1);
+    }, [interactiveShapes, props.id]);
     return null;
 }
 

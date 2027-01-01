@@ -1,5 +1,4 @@
 //! This is all auto-generated. Do not touch.
-#![rustfmt::skip]
 #[allow(unused_imports)]
 use kay::{ActorSystem, TypedID, RawID, Fate, Actor, TraitIDFrom, ActorOrActorTrait};
 #[allow(unused_imports)]
@@ -61,10 +60,16 @@ impl BrowserTransportUIID {
         world.send(swarm, MSG_BrowserTransportUI_spawn(id, ));
         id
     }
+    
+    pub fn begin_status_request(self, request_id: u32, world: &mut World) {
+        world.send(self.as_raw(), MSG_BrowserTransportUI_begin_status_request(request_id));
+    }
 }
 
 #[derive(Copy, Clone)] #[allow(non_camel_case_types)]
 struct MSG_BrowserTransportUI_spawn(pub BrowserTransportUIID, );
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_BrowserTransportUI_begin_status_request(pub u32);
 
 impl Into<FrameListenerID> for BrowserTransportUIID {
     fn into(self) -> FrameListenerID {
@@ -78,15 +83,28 @@ impl Into<TransportUIID> for BrowserTransportUIID {
     }
 }
 
+impl Into<TripListenerID> for BrowserTransportUIID {
+    fn into(self) -> TripListenerID {
+        TripListenerID::from_raw(self.as_raw())
+    }
+}
+
 #[allow(unused_variables)]
 #[allow(unused_mut)]
 pub fn auto_setup(system: &mut ActorSystem) {
     
     FrameListenerID::register_implementor::<BrowserTransportUI>(system);
     TransportUIID::register_implementor::<BrowserTransportUI>(system);
+    TripListenerID::register_implementor::<BrowserTransportUI>(system);
     system.add_spawner::<BrowserTransportUI, _, _>(
         |&MSG_BrowserTransportUI_spawn(id, ), world| {
             BrowserTransportUI::spawn(id, world)
+        }, false
+    );
+    
+    system.add_handler::<BrowserTransportUI, _, _>(
+        |&MSG_BrowserTransportUI_begin_status_request(request_id), instance, world| {
+            instance.begin_status_request(request_id, world); Fate::Live
         }, false
     );
 }

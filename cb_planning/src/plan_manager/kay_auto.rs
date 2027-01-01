@@ -1,5 +1,4 @@
 //! This is all auto-generated. Do not touch.
-#![rustfmt::skip]
 #[allow(unused_imports)]
 use kay::{ActorSystem, TypedID, RawID, Fate, Actor, TraitIDFrom, ActorOrActorTrait};
 #[allow(unused_imports)]
@@ -70,8 +69,16 @@ impl<Logic: PlanningLogic + 'static> PlanManagerID<Logic> {
         world.send(self.as_raw(), MSG_PlanManager_implement(project_id));
     }
     
+    pub fn complete_implementation_permission(self, project_id: ProjectID, allowed: bool, world: &mut World) {
+        world.send(self.as_raw(), MSG_PlanManager_complete_implementation_permission(project_id, allowed));
+    }
+    
     pub fn implement_artificial_project(self, project: Project < Logic :: GestureIntent >, based_on: CVec < PrototypeID >, world: &mut World) {
         world.send(self.as_raw(), MSG_PlanManager_implement_artificial_project::<Logic>(project, based_on));
+    }
+    
+    pub fn discard_project(self, project_id: ProjectID, world: &mut World) {
+        world.send(self.as_raw(), MSG_PlanManager_discard_project(project_id));
     }
 }
 
@@ -82,7 +89,11 @@ struct MSG_PlanManager_start_new_project(pub ProjectID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_PlanManager_implement(pub ProjectID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_PlanManager_complete_implementation_permission(pub ProjectID, pub bool);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_PlanManager_implement_artificial_project<Logic: PlanningLogic + 'static>(pub Project < Logic :: GestureIntent >, pub CVec < PrototypeID >);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_PlanManager_discard_project(pub ProjectID);
 
 
 #[allow(unused_variables)]
@@ -109,8 +120,20 @@ pub fn auto_setup<Logic: PlanningLogic + 'static>(system: &mut ActorSystem) {
     );
     
     system.add_handler::<PlanManager<Logic>, _, _>(
+        |&MSG_PlanManager_complete_implementation_permission(project_id, allowed), instance, world| {
+            instance.complete_implementation_permission(project_id, allowed, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<PlanManager<Logic>, _, _>(
         |&MSG_PlanManager_implement_artificial_project::<Logic>(ref project, ref based_on), instance, world| {
             instance.implement_artificial_project(project, based_on, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<PlanManager<Logic>, _, _>(
+        |&MSG_PlanManager_discard_project(project_id), instance, world| {
+            instance.discard_project(project_id, world); Fate::Live
         }, false
     );
 }

@@ -7,7 +7,7 @@ use SYSTEM;
 use cb_planning::GestureID;
 use cb_planning::plan_manager::ProjectID;
 use planning::{CBPlanManagerID, CBGestureIntent};
-use transport::transport_planning::RoadLaneConfig;
+use transport::transport_planning::{RoadLaneConfig, RoadSurface};
 use descartes::{Corner};
 
 #[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
@@ -32,7 +32,8 @@ pub fn plan_grid(project_id: Serde<ProjectID>, n: Serde<isize>, n_lanes: Serde<u
                 vec![Corner::new(p1, Some(d), Some(d)), Corner::new(p2, Some(d), Some(d))],
                 RoadLaneConfig {
                     n_lanes_forward: n_lanes.0,
-                    n_lanes_backward: n_lanes.0
+                    n_lanes_backward: n_lanes.0,
+                    surface: RoadSurface::Asphalt,
                 }
             )),
             world,
@@ -51,7 +52,8 @@ pub fn plan_grid(project_id: Serde<ProjectID>, n: Serde<isize>, n_lanes: Serde<u
                 vec![Corner::new(p1, Some(d), Some(d)), Corner::new(p2, Some(d), Some(d))],
                 RoadLaneConfig {
                     n_lanes_forward: n_lanes.0,
-                    n_lanes_backward: n_lanes.0
+                    n_lanes_backward: n_lanes.0,
+                    surface: RoadSurface::Asphalt,
                 }
             )),
             world,

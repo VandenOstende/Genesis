@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Citybound modern UI layout fixture</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../cb_browser_ui/modern-ui.css">
+<style>
+html,body{height:100%;margin:0;font:15px system-ui,sans-serif;overflow:hidden}
+body{background:#b3ca8d}
+#map {position:absolute;inset:0;background:linear-gradient(28deg,transparent 42%,#9fb5a4 42%,#9fb5a4 46%,transparent 46%),linear-gradient(158deg,#b9ca8d 32%,#8dba76 70%);display:grid;place-items:center}
+#map span{color:#28472e;text-transform:uppercase;letter-spacing:.14em;font-size:12px;padding:12px;background:#dfead5bd;border-radius:8px}
+.ui2d{position:absolute;inset:0;pointer-events:none}.ui2d>*{pointer-events:auto}
+.ui2dTools{position:absolute;display:flex;align-items:center}
+.toolbar{display:flex}.toolbar button{font:inherit;cursor:pointer}.button-icon{display:block}
+.sim-time{position:absolute}.ant-slider{height:12px;position:relative;display:block}.ant-slider-rail{border-radius:8px;height:4px;position:absolute;top:3px;left:0;right:0}.ant-slider-track{height:4px;position:absolute;top:3px;left:0;width:40%;border-radius:8px}.ant-slider-handle{position:absolute;top:-2px;left:40%;width:13px;height:13px;border:2px solid currentColor;background:white;border-radius:50%}.ant-slider-mark{display:flex;position:absolute;top:12px;left:0;right:0;justify-content:space-between}
+#logo{position:absolute;font-weight:700;font-size:22px;letter-spacing:-.05em}#version{position:absolute}
+.ant-btn{cursor:pointer;border:1px solid #d6e0e5}.ant-tabs-tab{display:inline-block;padding:8px;font-weight:600}.ant-tabs-bar{border-bottom:1px solid #d6e0e5}
+#Administrative .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/city_hall.svg); background-position:center; background-repeat:no-repeat}
+#Agricultural .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/farm.svg); background-position:center; background-repeat:no-repeat}
+#Commercial .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/shop.svg); background-position:center; background-repeat:no-repeat}
+#Industrial .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/factory.svg); background-position:center; background-repeat:no-repeat}
+#inspection .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/visible.svg); background-position:center; background-repeat:no-repeat}
+#menu .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/menu.svg); background-position:center; background-repeat:no-repeat}
+#planning .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/pencil.svg); background-position:center; background-repeat:no-repeat}
+#Recreational .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/forest.svg); background-position:center; background-repeat:no-repeat}
+#redo .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/redo.svg); background-position:center; background-repeat:no-repeat}
+#Residential .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/cottage.svg); background-position:center; background-repeat:no-repeat}
+#roads .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/road.svg); background-position:center; background-repeat:no-repeat}
+#undo .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/undo.svg); background-position:center; background-repeat:no-repeat}
+#zoning .button-icon{background-image:url(../cb_browser_ui/assets/genesis-icons/categorize.svg); background-position:center; background-repeat:no-repeat}
+</style></head>
+<body><div id="map"><span>Layout fixture — no simulation</span></div>
+<div id="logo">Citybound</div><div id="version">Modern UI test</div>
+<div id="windows-root" class="ui2d"><div class="sim-time">07<span class="sim-time-colon">:</span>30<div class="ant-slider sim-speed"><div class="ant-slider-rail"></div><div class="ant-slider-track"></div><div class="ant-slider-handle"></div><div class="ant-slider-mark"><span class="ant-slider-mark-text-active">1x</span><span class="ant-slider-mark-text">4x</span><span class="ant-slider-mark-text">32x</span></div></div></div>
+<div class="window menu"><a class="close-window" href="#close" aria-label="Close">×</a><div class="ant-tabs"><div class="ant-tabs-bar"><span class="ant-tabs-tab ant-tabs-tab-active">About</span><span class="ant-tabs-tab">Credits</span><span class="ant-tabs-tab">Tutorial</span><span class="ant-tabs-tab">Settings</span></div><div class="ant-tabs-tabpane"><h2>Citybound</h2><p>Interface layout test with the real source stylesheet. This page does not load the game or create a multiplayer client.</p><h3>Plan a new district</h3><p>Draw roads and designate zones. Apply a project when its plan is ready.</p></div></div></div></div>
+<div id="tools-root" class="ui2dTools"><div id="main-toolbar" class="toolbar"><button id="inspection"><div class="button-icon"></div></button><button id="planning" class="active"><div class="button-icon"></div></button></div><button class="ant-btn ant-btn-primary">Implement</button><div class="toolbar" id="planning-history-toolbar"><button id="undo"><div class="button-icon"></div></button><button id="redo" disabled class="disabled"><div class="button-icon"></div></button></div><div class="toolbar" id="planning-toolbar"><button id="roads"><div class="button-icon"></div></button><button id="zoning" class="active"><div class="button-icon"></div></button></div><div class="toolbar" id="zoning-toolbar"><button id="Residential"><div class="button-icon" style="background-color:#5dbd73"></div></button><button id="Commercial"><div class="button-icon" style="background-color:#56a6d4"></div></button><button id="Industrial"><div class="button-icon" style="background-color:#e2af45"></div></button><button id="Agricultural"><div class="button-icon" style="background-color:#e4d18c"></div></button><button id="Recreational"><div class="button-icon" style="background-color:#84ba61"></div></button><button id="Administrative"><div class="button-icon" style="background-color:#be9bd5"></div></button></div><div id="menu-toolbar" class="toolbar"><button id="menu"><div class="button-icon"></div></button></div></div>
+<script>
+window.addEventListener('load',function(){
+const box = document.getElementById('tools-root').getBoundingClientRect();
+const menu = document.querySelector('.window.menu').getBoundingClientRect();
+const clock = document.querySelector('.sim-time').getBoundingClientRect();
+let checks = [box.left>=0,box.right<=innerWidth+1,box.bottom<=innerHeight+1,menu.right<=innerWidth+1,menu.bottom<=box.top+1,clock.right<=innerWidth+1,getComputedStyle(document.getElementById('inspection'),'::after').content.includes('Inspect')];
+document.documentElement.dataset.layoutChecks=checks.every(Boolean) ? 'pass' : 'fail';
+document.documentElement.dataset.layoutDetails = checks.join(',');
+});
+</script></body></html>

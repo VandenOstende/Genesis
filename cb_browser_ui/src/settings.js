@@ -1,6 +1,8 @@
 import React from 'react';
 import { Button, Input, Slider, InputNumber, Switch, Select } from 'antd';
 const Option = Select.Option;
+import { graphicsPreset, applyGraphicsPreset } from './settingsSchema';
+import { readSetting } from './settingsStorage';
 
 export function loadSettings(specs) {
     const loadedSettings = {};
@@ -9,8 +11,12 @@ export function loadSettings(specs) {
         loadedSettings[aspect] = {};
 
         for (let key of Object.keys(specs[aspect])) {
-            const loaded = localStorage["cbsettings:" + aspect + ":" + key];
-            loadedSettings[aspect][key] = loaded ? JSON.parse(loaded) : specs[aspect][key].default;
+            // Accessing localStorage itself may fail in a restricted browser.
+            try {
+                loadedSettings[aspect][key] = readSetting(window.localStorage, "cbsettings:" + aspect + ":" + key, specs[aspect][key]);
+            } catch (_) {
+                loadedSettings[aspect][key] = specs[aspect][key].default;
+            }
         }
     }
 
@@ -187,7 +193,7 @@ export class Settings extends React.Component {
         const { specs, setState } = props;
 
         this.closeSettings = () => {
-            localStorage.clear();
+            for(const [aspect,group] of Object.entries(specs))for(const key of Object.keys(group))localStorage.removeItem("cbsettings:"+aspect+":"+key);
             setState({ settings: loadSettings(specs) })
         }
     }
@@ -204,8 +210,13 @@ export class Settings extends React.Component {
             <Button onClick={this.closeSettings}>Reset all to defaults</Button>
             {Object.keys(specs).map(aspect =>
                 [
-                    <h2>{aspect}</h2>,
+                    <h2>{aspect==="rendering"?"Graphics & performance":aspect}</h2>,
                     <div className="form">
+                        {aspect==="rendering"&&<div className="formItem"><label>Quality preset</label><Select value={graphicsPreset(currentSettings.rendering)} onChange={name=>{
+                            if(name==="custom")return;const values=applyGraphicsPreset(currentSettings,name,specs);
+                            setState({settings:values});
+                            for(const [key,value] of Object.entries(values.rendering))localStorage["cbsettings:rendering:"+key]=JSON.stringify(value);
+                        }}>{["performance","balanced","high","ultra","custom"].map(name=><Option key={name} value={name} disabled={name==="custom"}>{name[0].toUpperCase()+name.slice(1)}</Option>)}</Select></div>}
                         {Object.keys(specs[aspect]).map(key => {
                             let spec = specs[aspect][key];
 
@@ -225,7 +236,9 @@ export class Settings extends React.Component {
 
                             let inputEls = [];
 
-                            if (typeof spec.default === "number") {
+                            if (spec.choices) {
+                                inputEls=<Select value={currentSettings[aspect][key]} onChange={onChange}>{Object.entries(spec.choices).map(([v,label])=><Option key={v} value={v}>{label}</Option>)}</Select>;
+                            } else if (typeof spec.default === "number") {
                                 const marks = {
                                     [spec.min]: spec.min,
                                     [spec.max]: spec.max
@@ -287,4 +300,3 @@ export class Settings extends React.Component {
         </div>;
     }
 }
-

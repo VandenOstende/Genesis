@@ -28,11 +28,15 @@ function mix(a, b, alpha) {
 
 function shuffle(array) {
     let counter = array.length;
+    // A fixed seed keeps an actual vehicle identity the same color after reload.
+    let state = 0x9e3779b9;
 
     // While there are elements in the array
     while (counter > 0) {
-        // Pick a random index
-        let index = Math.floor(Math.random() * counter);
+        // Deterministic Fisher-Yates: the palette still distributes colors,
+        // but no browser session changes a persistent vehicle's appearance.
+        state ^= state << 13; state ^= state >>> 17; state ^= state << 5;
+        let index = (state >>> 0) % counter;
 
         // Decrease counter by 1
         counter--;
@@ -53,6 +57,8 @@ export default {
     trunks: [0.4, 0.3, 0.2],
     canopies: [0.3, 0.5, 0.2],
     asphalt: [0.6, 0.6, 0.6],
+    gravel: [0.62, 0.53, 0.38],
+    dirt: [0.42, 0.25, 0.12],
     roadMarker: [1.0, 1.0, 1.0],
 
     WhiteWall: [0.95, 0.95, 0.95],
@@ -67,6 +73,8 @@ export default {
     LotAsphalt: [0.65, 0.65, 0.65],
 
     plannedAsphalt: [1.0, 1.0, 1.0],
+    plannedGravel: [0.93, 0.81, 0.55],
+    plannedDirt: [0.76, 0.49, 0.27],
     plannedRoadMarker: [0.6, 0.6, 0.6],
     destructedAsphalt: [1.0, 0.0, 0.0],
     buildingOutlines: [0.0, 0.0, 0.0],

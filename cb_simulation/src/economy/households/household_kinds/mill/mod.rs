@@ -137,8 +137,14 @@ impl Sleeper for Mill {
 }
 
 impl EvaluationRequester for Mill {
-    fn expect_n_results(&mut self, _r: Resource, _n: u32, _: &mut World) {}
-    fn on_result(&mut self, _e: &EvaluatedSearchResult, _: &mut World) {}
+    fn expect_n_results(&mut self, resource: Resource, n: u32, world: &mut World) {
+        self.update_results(resource, &::economy::households::ResultAspect::SetTarget(n), world);
+    }
+
+    fn on_result(&mut self, result: &EvaluatedSearchResult, world: &mut World) {
+        self.update_results(result.resource,
+            &::economy::households::ResultAspect::AddDeals(result.evaluated_deals.clone()), world);
+    }
 }
 
 use transport::pathfinding::{RoughLocationID, RoughLocation, RoughLocationResolve};

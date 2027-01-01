@@ -46,7 +46,7 @@ export function Layers(props) {
                 mesh: buildingPart,
                 instances: materialInstances[material]
             }))} />
-    ).concat(PROP_TYPES.map(propType =>
+    ).concat((state.settings.rendering.facadeDetails?PROP_TYPES:[]).map(propType =>
         <RenderLayer
             key={propType}
             decal={false}

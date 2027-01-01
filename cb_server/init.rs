@@ -35,7 +35,7 @@ pub struct NetworkConfig {
     pub skip_ratio: usize,
 }
 
-pub fn match_cmd_line_args(version: &str) -> (NetworkConfig, String) {
+pub fn match_cmd_line_args(version: &str) -> (NetworkConfig, String, Option<u64>, bool) {
     use self::clap::{Arg, App};
     let matches = App::new("citybound")
         .version(version.trim())
@@ -103,6 +103,11 @@ pub fn match_cmd_line_args(version: &str) -> (NetworkConfig, String) {
                 .default_value("5")
                 .help("How many network turns to skip if server/client are ahead"),
         )
+        .arg(Arg::with_name("run-for-seconds").long("run-for-seconds").value_name("seconds")
+             .validator(|value| value.parse::<u64>().map(|_| ()).map_err(|_| "Expected nonnegative seconds".to_owned()))
+             .help("Optional bounded run for clean shutdown and automated testing"))
+        .arg(Arg::with_name("managed-stdin").long("managed-stdin")
+             .help("Allow a local launcher to request clean shutdown over standard input"))
         .get_matches();
 
     (
@@ -115,10 +120,12 @@ pub fn match_cmd_line_args(version: &str) -> (NetworkConfig, String) {
             skip_ratio: matches.value_of("skip-ratio").unwrap().parse().unwrap(),
         },
         matches.value_of("CITY_FOLDER").unwrap().to_owned(),
+        matches.value_of("run-for-seconds").map(|v| v.parse().unwrap()),
+        matches.is_present("managed-stdin"),
     )
 }
 
-pub fn ensure_crossplatform_proper_thread<F: Fn() -> () + Send + 'static>(callback: F) {
+pub fn ensure_crossplatform_proper_thread<F: FnOnce() -> () + Send + 'static>(callback: F) {
     // Makes sure that:
     // a) on Windows we use a dummy thread with manually set stack size
     // b) on Mac/Linux we use the main thread, because we have to create the UI there
@@ -134,13 +141,13 @@ pub fn ensure_crossplatform_proper_thread<F: Fn() -> () + Send + 'static>(callba
     }
 }
 
-use std::panic::{set_hook, PanicInfo, Location};
+use std::panic::{set_hook, PanicHookInfo, Location};
 use self::backtrace::Backtrace;
 use std::fs::File;
 use std::io::Write;
 
 pub fn set_error_hook() {
-    let callback: Box<dyn FnMut(&PanicInfo)> = Box::new(move |panic_info| {
+    let callback: Box<dyn Fn(&PanicHookInfo) + Send + Sync> = Box::new(move |panic_info| {
         let title = "SIMULATION BROKE :(";
 
         let message = match panic_info.payload().downcast_ref::<String>() {
@@ -189,7 +196,7 @@ pub fn set_error_hook() {
         }
     });
 
-    set_hook(unsafe { ::std::mem::transmute(callback) });
+    set_hook(callback);
 }
 
 pub struct FrameCounter {

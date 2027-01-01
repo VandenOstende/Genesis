@@ -2,46 +2,60 @@ import * as React from 'react';
 import { useState } from 'react';
 import { Toolbar } from './toolbar';
 import { Settings } from './settings';
-import { Collapse, Checkbox, Tabs, Progress } from 'antd';
-import aePlayLogo from '../assets/ae_play.png';
+import { Tabs } from 'antd';
+import kvoMonogram from '../assets/nacre/kvo-monogram-light.svg';
 import { ToToolPortal, ToWindowPortal } from './citybound';
 
-const Panel = Collapse.Panel;
+import { DEFAULT_REPOSITORY, repoName, loadGithubStatus } from './githubStatus';
 const TabPane = Tabs.TabPane;
 
-function CBLogo() {
-    return <svg width="188" height="71" viewBox="0 0 188 71" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path
-            d="M20 22.3759C19.3528 20.5898 18.2412 19.0527 16.8245 17.9355C15.2815 16.7187 13.3766 16 11.3153 16C6.1706 16 2 20.4772 2 26V44C2 49.5228 6.1706 54 11.3153 54C13.3766 54 15.2815 53.2813 16.8245 52.0645C17.8113 51.2863 18.65 50.3045 19.2869 49.1766"
-            stroke="black" stroke-width="3" stroke-linecap="round" />
-        <path d="M40 18V47C40 51.5228 42.4772 54 47 54" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <path d="M71.2347 27.2284L59.7196 62.7865C58.5115 66.1059 55.7286 68.3968 52.5218 69.1228" stroke="black"
-            stroke-width="3" stroke-linecap="round" />
-        <path d="M52.5218 27.2284C52.5218 27.2284 58.658 46.1767 61.726 55.6509" stroke="black" stroke-width="3"
-            stroke-linecap="round" />
-        <path d="M28.3463 27.5V53.5" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <path
-            d="M29.5 18.5C29.5 19.0523 29.0523 19.5 28.5 19.5C27.9477 19.5 27.5 19.0523 27.5 18.5C27.5 17.9477 27.9477 17.5 28.5 17.5C29.0523 17.5 29.5 17.9477 29.5 18.5Z"
-            fill="black" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <path d="M36.3206 27.5H46" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <rect x="78" y="27" width="15" height="27" rx="7.5" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <rect width="15" height="27" rx="7.5" transform="matrix(-1 0 0 1 186 27)" stroke="black" stroke-width="3"
-            stroke-linecap="round" />
-        <path d="M186 53V16" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <rect x="101" y="27" width="15" height="27" rx="7.5" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <path d="M139 27.5V45.5C139 50.1944 135.642 54 131.5 54C127.358 54 124 50.1944 124 45.5V27.5" stroke="black"
-            stroke-width="3" stroke-linecap="round" />
-        <path d="M163 53.5V36.5C163 31.8056 159.642 28 155.5 28C151.358 28 148 31.8056 148 36.5V53.5" stroke="black"
-            stroke-width="3" stroke-linecap="round" />
-        <path d="M78 54V16" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <path d="M148 38.5V28.5" stroke="black" stroke-width="3" stroke-linecap="round" />
-        <path d="M139 53.5V43.5" stroke="black" stroke-width="3" stroke-linecap="round" />
-    </svg>;
+function GenesisLogo() {
+    return <div className="genesis-wordmark" role="img" aria-label="Genesis">GENESIS</div>;
+}
+
+function GithubStatus() {
+    let repository = DEFAULT_REPOSITORY;
+    try { repository = repoName((window as any).cbGithubRepository || DEFAULT_REPOSITORY); } catch (_) {}
+    const [status, setStatus] = useState<any>(null);
+    const [loading, setLoading] = useState(false);
+    const [failed, setFailed] = useState(false);
+    async function refresh() {
+        setLoading(true); setFailed(false);
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        try {
+            setStatus(await loadGithubStatus(window.fetch.bind(window), repository, controller.signal));
+        } catch (_) {
+            setFailed(true);
+        } finally {
+            clearTimeout(timeout); setLoading(false);
+        }
+    }
+    return <section className="cb-github-status" aria-label="GitHub repository status">
+        <h3>GitHub repository status</h3>
+        <p>Separate from this local development build. Repository: <a href={'https://github.com/' + repository} target="_blank" rel="noopener noreferrer">{repository}</a>.</p>
+        <button type="button" className="cb-action" disabled={loading} onClick={refresh}>{loading ? 'Checking GitHub...' : 'Check GitHub status'}</button>
+        <div aria-live="polite">
+            {failed && <p className="cb-status-warning">GitHub unavailable. No release information has been assumed. {status ? 'Previous result retained.' : ''}</p>}
+            {status && <>
+                <p><strong>Latest published release:</strong> {status.release ? <a href={'https://github.com/' + repository + '/releases/tag/' + encodeURIComponent(status.release.tag)} target="_blank" rel="noopener noreferrer">{status.release.tag}</a> : 'No published release returned'}</p>
+                {status.milestone ? <><p><strong>Upcoming milestone:</strong> <a href={'https://github.com/' + repository + '/milestone/' + status.milestone.number} target="_blank" rel="noopener noreferrer">{status.milestone.title}</a></p><p><strong>TODO:</strong> {status.milestone.todo === null ? 'Unknown' : status.milestone.todo} &nbsp; <strong>DONE:</strong> {status.milestone.done === null ? 'Unknown' : status.milestone.done}</p></> : <p>No open milestone returned.</p>}
+            </>}
+        </div>
+    </section>;
 }
 
 export default function MainMenu(props: { state, setState, settingSpecs }) {
-    const [visible, setVisible] = useState<boolean>(!localStorage["cb-hide-menu"]);
-    const [tabKey, setTabKey] = useState<'about' | 'credits' | 'tutorial' | 'settings'>('about');
+    // Only hide the legacy overlay after the parent launcher answered the origin-checked handshake.
+    if ((window as any).cbManagedMainMenu) return null;
+    const [visible, setVisible] = useState<boolean>(() => {
+        try { return !localStorage.getItem('cb-hide-menu'); } catch (_) { return false; }
+    });
+    const closeMenu = () => {
+        setVisible(false);
+        try { localStorage.setItem('cb-hide-menu', '1'); } catch (_) { /* storage unavailable */ }
+    };
+    const [tabKey, setTabKey] = useState<'about' | 'credits' | 'tutorial' | 'settings'>('credits');
 
 
     return <>
@@ -49,62 +63,68 @@ export default function MainMenu(props: { state, setState, settingSpecs }) {
             <Toolbar id="menu-toolbar"
                 options={{ menu: { description: "Menu" } }}
                 value={visible && "menu"}
-                onChange={() => setVisible(!visible)}
+                onChange={() => visible ? closeMenu() : setVisible(true)}
             />
         </ToToolPortal>
 
         {visible && <ToWindowPortal>
             <div key="debug" className="window menu">
-                <a className="close-window" onClick={() => setVisible(false)}>×</a>
+                <button type="button" className="close-window" aria-label="Close menu" onClick={closeMenu}>×</button>
                 <Tabs type="card" size="large" activeKey={tabKey} onChange={newTabKey => setTabKey(newTabKey as 'about' | 'credits' | 'tutorial' | 'settings')}>
                     <TabPane tab="About" key="about">
-                        <CBLogo />
-                        <a className="become-patron" href="https://patreon.com/citybound" target="_blank"> </a>
-                        <h2>{window.cbversion}</h2>
-                        <p>THIS IS A LIVE BUILD OF CITYBOUND AND THUS NOT A STABLE RELEASE.</p>
-                        <p style={{ width: "30em" }}>Expect nothing to work and a lot to be missing. See the issues below (from Github) to get an overview of the most glaring known problems and remaining tasks for the currently upcoming release.</p>
-                        <p><UpdateChecker /></p>
-                        <h3>Upcoming Release:</h3>
-                        <GithubMilestone />
+                        <GenesisLogo />
+
+                        <h2 className="cb-version-wip">v{(window as any).genesisReleaseVersion || window.cbversion}</h2>
+                        <p className="cb-build-notice">Alpha build · Not final · Work in progress</p>
+                        <p>Draw roads and zones directly, inspect households and watch the city develop. No project setup is required.</p>
+                        <section className="cb-release-wip" aria-label="Release information, work in progress" aria-disabled="true">
+                            <h3>Upcoming Release <span className="cb-wip-badge">Work in progress</span></h3>
+                            <h2>Milestone — Work in progress</h2>
+                            <h3>TODO: <small>Awaiting GitHub milestone</small></h3>
+                            <h3>DONE: <small>Awaiting GitHub milestone</small></h3>
+                        </section>
+                        <GithubStatus />
+                        <h3>Getting started</h3>
+                        <p>Open the Tutorial tab for controls and planning tips. Genesis is an independent open-source continuation of Citybound, originally created by Anselm Eickhoff and contributors.</p>
+                        <div className="cb-menu-links">
+                            <a href="https://github.com/citybound/citybound" target="_blank" rel="noopener noreferrer">Original Citybound source</a>
+                            <a href="https://github.com/citybound/citybound/issues" target="_blank" rel="noopener noreferrer">Upstream issues</a>
+                            <a href="https://github.com/citybound/citybound/blob/master/LICENSE.txt" target="_blank" rel="noopener noreferrer">AGPL-3.0 license</a>
+                        </div>
                     </TabPane>
                     <TabPane tab="Credits" key="credits">
-                        <CBLogo />
-                        <a className="become-patron" href="https://patreon.com/citybound" target="_blank"> </a>
-                        <p>is being developed by:</p>
-                        <p><img src={aePlayLogo} width={60} /> aka. Anselm Eickhoff</p>
-                        <h4>With the generous support of these Patrons:</h4>
-                        <p><PatronCredits /></p>
-                        <h4>Icons by icons8.com</h4>
-                        <h4>Cities I developed Citybound in:</h4>
-                        <ul>
-                            <li>Munich</li>
-                            <li>Saint Petersburg</li>
-                            <li>Reykjavík</li>
-                            <li>Bangkok</li>
-                            <li>Singapore</li>
-                            <li>Denpasar</li>
-                            <li>Kuala Lumpur</li>
-                            <li>Boston</li>
-                        </ul>
+                        <GenesisLogo />
+                        <p>Independent open-source continuation of Citybound.</p>
+                        <section className="cb-contributor-credit">
+                            <img className="cb-revivor-monogram" src={kvoMonogram} alt="KVO monogram" />
+                            <h4>Project Revivor</h4>
+                            <p><strong>Kevin Vanden Ostende</strong></p>
+                            <p>Independent development and modernization.</p>
+                            <p><a href="mailto:kevin@vandenostende.net">kevin@vandenostende.net</a></p>
+                        </section>
+                        <h4>Open-source commitment</h4>
+                        <p>Free to play and open source under <a href="https://github.com/citybound/citybound/blob/master/LICENSE.txt">GNU AGPL-3.0</a>. Modified 2026–2027. Provided without warranty.</p>
+                        <h4>Original authorship &amp; attribution</h4>
+                        <p>Original Citybound developer: <strong>Anselm Eickhoff</strong> (ae play), and upstream contributors. Genesis uses its own icon set.</p>
+                        <p>Original copyright and third-party license notices remain intact. This is an independent continuation.</p>
                     </TabPane>
                     <TabPane tab="Tutorial" key="tutorial">
                         <p>Please note that this tutorial is super bare-bones, but it should get you going.</p>
                         <p>(You can open and close this whole window while following the tutorial by clicking the menu icon)</p>
-                        <p><em>1) Click the pencil icon to go into planning mode.</em></p>
-                        <p><em>2) Click the "Start a new project" button.</em></p>
-                        <h2>Planning Roads</h2>
+                        <p><em>Camera:</em> hold the right mouse button and drag to rotate, or middle mouse button and drag to pan. Scroll to zoom; use the configured pan keys to move.</p>
+                        <p><em>1) Choose Roads, Zones or Bulldozer from the tools.</em></p>
+                        <p><em>2) Draw a road or zone directly; double-click the last point to build.</em></p>
+                        <h2>Building Roads</h2>
                         <p><em>1) Go to road planning mode by clicking the road icon.</em></p>
                         <p><em>2) Start a new road by clicking on the map</em> and continue to click to add road nodes.</p>
                         <p><em>3) To finish a road, double-click when placing the last node.</em></p>
                         <p>You can move control points of existing points around, but nothing more yet (delete, extend road yet).</p>
                         <p>Roads that lead further away automatically get a neighboring town connection (double arrow). These move as you expand your town.</p>
-                        <h2>Planning Zones</h2>
+                        <h2>Building Zones</h2>
                         <p><em>1) Go to zone planning mode by clicking the zone icon</em> next to the road icon.</p>
                         <p><em>2) Draw zone shapes by selecting a zone type, then clicking on the map</em> to define its corners.</p>
                         <p><em>3) Double clicking finishes a shape.</em> (A zone has to touch a road to become useable)</p>
-                        <p>Changes to zones need to be implemented to become effective.</p>
-                        <h2>Implementing Projects</h2>
-                        <p>Press the "Implement" button to implement your project plan.</p>
+                        <p>Completed zone shapes take effect directly.</p>
                         <h2>Further Steps</h2>
                         <p><em>Speed up time using the slider next to the clock in the top left corner</em> and see what happens.</p>
                         <p><em>Click on the eye icon and hover/click on buildings to inspect them</em></p>
@@ -118,93 +138,3 @@ export default function MainMenu(props: { state, setState, settingSpecs }) {
     </>;
 }
 
-class UpdateChecker extends React.Component {
-    constructor(props) {
-        super(props);
-        this.state = { versions: [] };
-    }
-
-    componentDidMount() {
-        fetch("http://citybound.livebuilds.s3-eu-west-1.amazonaws.com/?delimiter=/").then(response =>
-            response.text().then(text =>
-                this.setState({ versions: text.match(/citybound-v\d.\d.\d-\d+-\w+-osx/g).map(str => str.replace("citybound-", "").replace("-osx", "")) })
-            )).catch(() => this.setState({ failed: true }));;
-    }
-
-    render() {
-        if (this.state.failed) {
-            return "Couldn't check for newest live builds."
-        } else {
-            let allVersions = this.state.versions.concat([window.cbversion]);
-            allVersions.sort();
-            if (allVersions[allVersions.length - 1] == window.cbversion) {
-                return "You have the newest live build."
-            } else {
-                return <h3>Newer live build available: <a href="http://aeplay.co/citybound-livebuilds">{allVersions[allVersions.length - 1]}</a></h3>;
-            }
-        }
-    }
-}
-
-class PatronCredits extends React.Component {
-    constructor(props) {
-        super(props);
-
-        this.state = { patrons: [] };
-    }
-
-    componentDidMount() {
-        fetch("https://cb-patrons-app.now.sh/v1/members").then(response =>
-            response.json().then(patrons => {
-                patrons.sort((a, b) => b.attributes.lifetime_support_cents - a.attributes.lifetime_support_cents);
-                this.setState({ patrons: patrons })
-            })).catch(() => this.setState({ failed: true }));
-    }
-
-    render() {
-        return this.state.patrons.map(patron => {
-            const { currently_entitled_amount_cents, full_name,
-                lifetime_support_cents, patron_status, pledge_relationship_start } = patron.attributes;
-            return !!lifetime_support_cents && <span className="patron"
-                style={{ fontSize: 2 * Math.log2(lifetime_support_cents), }}>
-                {full_name}
-            </span>
-        }) || (this.state.failed ? "Couldn't load patrons." : "Loading patrons...")
-    }
-}
-
-class GithubMilestone extends React.Component {
-    constructor(props) {
-        super(props);
-
-        this.state = {};
-    }
-
-    componentDidMount() {
-        fetch("https://cb-github-app.now.sh/v1/current_milestone").then(response =>
-            response.json().then(json => json.data && this.setState(json.data.repository.milestone))
-        ).catch(() => this.setState({ failed: true }));
-    }
-
-    render() {
-        const renderIssueEdge = open => edge => {
-            let checkable = (edge.node.bodyHTML.match(/task-list-item-checkbox/g) || []).length;
-            let checked = (edge.node.bodyHTML.match(/checked/g) || []).length;
-            return <Panel key={edge.node.id}
-                header={<div style={{ pointerEvents: "none" }}>
-                    <Checkbox checked={!open} >{edge.node.title + (checkable ? " (" + checked + "/" + checkable + ")" : "")}</Checkbox>
-                </div>}>
-                <div dangerouslySetInnerHTML={{ __html: edge.node.bodyHTML }}></div>
-            </Panel>;
-        };
-
-        return [
-            <h2>{this.state.title || (this.state.failed ? "Couldn't load milestone." : "loading milestone...")}</h2>,
-            <Progress percent={this.state.open ? Math.floor(this.state.closed.edges.length / (this.state.closed.edges.length + this.state.open.edges.length) * 100) : 0} />,
-            <h3>TODO:</h3>,
-            this.state.open && <Collapse>{this.state.open.edges.map(renderIssueEdge(true))}</Collapse>,
-            <h3>DONE:</h3>,
-            this.state.closed && <Collapse>{this.state.closed.edges.map(renderIssueEdge(false))}</Collapse>
-        ]
-    }
-}

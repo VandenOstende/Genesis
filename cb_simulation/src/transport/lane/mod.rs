@@ -3,7 +3,10 @@ use kay::{ActorSystem, World};
 use descartes::{N, LinePath};
 
 use super::construction::ConstructionInfo;
+use super::transport_planning::RoadSurface;
 pub mod connectivity;
+pub mod grade;
+use self::grade::LaneGrade;
 use self::connectivity::{ConnectivityInfo, SwitchConnectivityInfo};
 use super::microtraffic::{Microtraffic, TransferringMicrotraffic};
 use super::pathfinding::PathfindingCore;
@@ -12,6 +15,8 @@ use super::pathfinding::PathfindingCore;
 pub struct Lane {
     pub id: LaneID,
     pub construction: ConstructionInfo,
+    pub surface: RoadSurface,
+    pub signal_controlled: bool,
     pub connectivity: ConnectivityInfo,
     pub microtraffic: Microtraffic,
     pub pathfinding: PathfindingCore,
@@ -22,12 +27,17 @@ impl Lane {
         id: LaneID,
         path: &LinePath,
         on_intersection: bool,
+        signal_controlled: bool,
         timings: &CVec<bool>,
+        surface: RoadSurface,
+        grade: LaneGrade,
         world: &mut World,
     ) -> Self {
         let lane = Lane {
             id,
-            construction: ConstructionInfo::from_path(path.clone()),
+            construction: ConstructionInfo::from_path(path.clone(), grade),
+            surface,
+            signal_controlled,
             connectivity: ConnectivityInfo::new(on_intersection),
             microtraffic: Microtraffic::new(timings.clone()),
             pathfinding: PathfindingCore::default(),
@@ -43,15 +53,17 @@ impl Lane {
 pub struct SwitchLane {
     pub id: SwitchLaneID,
     pub construction: ConstructionInfo,
+    pub surface: RoadSurface,
     pub connectivity: SwitchConnectivityInfo,
     pub microtraffic: TransferringMicrotraffic,
 }
 
 impl SwitchLane {
-    pub fn spawn(id: SwitchLaneID, path: &LinePath, _: &mut World) -> SwitchLane {
+    pub fn spawn(id: SwitchLaneID, path: &LinePath, surface: RoadSurface, grade: LaneGrade, _: &mut World) -> SwitchLane {
         SwitchLane {
             id,
-            construction: ConstructionInfo::from_path(path.clone()),
+            construction: ConstructionInfo::from_path(path.clone(), grade),
+            surface,
             connectivity: SwitchConnectivityInfo::default(),
             microtraffic: TransferringMicrotraffic::default(),
         }

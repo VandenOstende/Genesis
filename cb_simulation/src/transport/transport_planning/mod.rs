@@ -12,27 +12,67 @@ use cb_planning::{
 use planning::{CBPrototypeKind, CBGestureIntent};
 
 mod intersection_connections;
+mod junction_markings;
+// Roundabout planning foundation is native-test-only until the hard admission
+// actor, runtime link binding and a successor save schema are implemented.
+#[cfg(test)] pub(crate) mod roundabout_native_geometry;
+#[cfg(test)] pub(crate) mod roundabout_native_binding_draft;
 pub mod smooth_path;
+pub mod vertical_planning;
+use self::vertical_planning::{RoadSectionKey, RoadVerticalProfile};
+use super::lane::grade::LaneGrade;
 use dimensions::{
     LANE_DISTANCE, CENTER_LANE_DISTANCE, MIN_SWITCHING_LANE_LENGTH,
     SWITCHING_LANE_OVERLAP_TOLERANCE,
 };
 
+/// Visual surface of a road; does not change speeds or lane geometry.
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq, Ord, PartialOrd)]
+pub enum RoadSurface { Dirt, Gravel, Asphalt }
+
+impl Default for RoadSurface { fn default() -> Self { RoadSurface::Asphalt } }
+impl RoadSurface {
+    pub const ALL: [RoadSurface; 3] = [RoadSurface::Asphalt, RoadSurface::Gravel, RoadSurface::Dirt];
+    pub fn marked(self) -> bool { self == RoadSurface::Asphalt }
+    pub fn name(self) -> &'static str { match self { RoadSurface::Asphalt => "Asphalt", RoadSurface::Gravel => "Gravel", RoadSurface::Dirt => "Dirt" } }
+}
+
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
 pub struct RoadLaneConfig {
     pub n_lanes_forward: u8,
     pub n_lanes_backward: u8,
+    #[serde(default)]
+    pub surface: RoadSurface,
+}
+
+impl RoadLaneConfig {
+    pub fn bounded(forward: usize, backward: usize, surface: RoadSurface) -> Self {
+        let mut f = forward.min(6) as u8;
+        let b = backward.min(6) as u8;
+        if f == 0 && b == 0 { f = 1; }
+        RoadLaneConfig { n_lanes_forward: f, n_lanes_backward: b, surface }
+    }
+    pub fn normalized(self) -> Self {
+        Self::bounded(self.n_lanes_forward as usize, self.n_lanes_backward as usize, self.surface)
+    }
 }
 
 #[derive(Compact, Clone, Debug, Serialize, Deserialize)]
 pub struct RoadIntent {
     pub path: EditArcLinePath,
     pub lane_config: RoadLaneConfig,
+    /// Native vertical profile. Experimental schema only; invalid spans fail closed.
+    #[serde(default)]
+    pub vertical: RoadVerticalProfile,
 }
 
 impl RoadIntent {
     pub fn new<V: Into<VecLike<Corner>>>(corners: V, lane_config: RoadLaneConfig) -> Self {
-        RoadIntent { path: EditArcLinePath::new(corners, ResolutionStrategy::AssumeSmooth, Closedness::NeverClosed), lane_config }
+        RoadIntent { path: EditArcLinePath::new(corners, ResolutionStrategy::AssumeSmooth, Closedness::NeverClosed), lane_config: lane_config.normalized(), vertical: RoadVerticalProfile::Ground }
+    }
+    pub fn with_vertical_profile(mut self, vertical: RoadVerticalProfile) -> Self {
+        self.vertical = vertical;
+        self
     }
 }
 
@@ -42,6 +82,13 @@ pub enum RoadPrototype {
     SwitchLane(SwitchLanePrototype),
     Intersection(IntersectionPrototype),
     PavedArea(Area),
+    /// A physical structure/approach footprint, never drivable ground frontage.
+    StructureReservation(Area),
+    // Explicit, schema-changing actual runtime actor prototypes. Grade-bearing
+    // actors never morph: changed seam ID references require reconstruction.
+    GradeLane(LanePrototype,LaneGrade),
+    GradeSwitch(SwitchLanePrototype,LaneGrade),
+    GradeIntersection(IntersectionPrototype,LaneGrade),
 }
 
 impl RoadPrototype {
@@ -63,27 +110,27 @@ impl RoadPrototype {
 }
 
 #[derive(Compact, Clone, Serialize, Deserialize, Debug)]
-pub struct LanePrototype(pub LinePath, pub CVec<bool>);
+pub struct LanePrototype(pub LinePath, pub CVec<bool>, pub RoadSurface);
 
 impl LanePrototype {
     pub fn morphable_from(&self, other: &LanePrototype) -> bool {
         match (self, other) {
             (
-                &LanePrototype(ref path_1, ref timings_1),
-                &LanePrototype(ref path_2, ref timings_2),
-            ) => path_1.rough_eq_by(path_2, 0.05) && timings_1[..] == timings_2[..],
+                &LanePrototype(ref path_1, ref timings_1, surface_1),
+                &LanePrototype(ref path_2, ref timings_2, surface_2),
+            ) => path_1.rough_eq_by(path_2, 0.05) && timings_1[..] == timings_2[..] && surface_1 == surface_2,
         }
     }
 }
 
 #[derive(Compact, Clone, Serialize, Deserialize, Debug)]
-pub struct SwitchLanePrototype(pub LinePath);
+pub struct SwitchLanePrototype(pub LinePath, pub RoadSurface);
 
 impl SwitchLanePrototype {
     pub fn morphable_from(&self, other: &SwitchLanePrototype) -> bool {
         match (self, other) {
-            (&SwitchLanePrototype(ref path_1), &SwitchLanePrototype(ref path_2)) => {
-                path_1.rough_eq_by(path_2, 0.05)
+            (&SwitchLanePrototype(ref path_1, surface_1), &SwitchLanePrototype(ref path_2, surface_2)) => {
+                path_1.rough_eq_by(path_2, 0.05) && surface_1 == surface_2
             }
         }
     }
@@ -135,15 +182,95 @@ impl GestureSideID {
 #[derive(Compact, Clone, Serialize, Deserialize, Debug)]
 pub struct IntersectionPrototype {
     area: Area,
+    pub surface: RoadSurface,
     incoming: CHashMap<GestureSideID, CVec<IntersectionConnector>>,
     outgoing: CHashMap<GestureSideID, CVec<IntersectionConnector>>,
     pub connecting_lanes: CHashMap<(GestureSideID, GestureSideID), CVec<LanePrototype>>,
 }
 
 impl IntersectionPrototype {
+    pub fn blocking_area(&self)->&Area { &self.area }
+    // Caps and simple two-approach continuations can have internal conflict
+    // timings, but should not gain roadside traffic lights. Count distinct
+    // physical approach directions from actual connectors.
+    pub fn is_signalized_junction(&self) -> bool {
+        let incoming = self.incoming.values().filter_map(|group| group.first()).map(|c| c.direction);
+        let outgoing = self.outgoing.values().filter_map(|group| group.first()).map(|c| -c.direction);
+        let mut approaches: Vec<V2> = Vec::new();
+        for direction in incoming.chain(outgoing) {
+            if !approaches.iter().any(|d| d.dot(&direction) > 0.88) { approaches.push(direction); }
+        }
+        approaches.len() >= 3
+    }
+
+    /// Mark only real, straight, one-to-one connector lanes at a degree-two
+    /// continuation. This is purely visual: lane selection, paths, timings,
+    /// prototypes, construction and routing remain exactly as before.
+    pub fn straight_join_marking_paths(&self, roads: &[RoadLaneConfig]) -> Vec<&LinePath> {
+        if !self.surface.marked() { return Vec::new(); }
+        const ALIGN: N = 0.995;
+        const LATERAL_TOLERANCE: N = 0.15;
+        let mut approaches: Vec<(i16, V2)> = Vec::new();
+        // Incoming directions point inward; negate outgoing directions.
+        // Match physical gesture AND approach so parallel/overlapping roads
+        // cannot masquerade as a two-ended continuation.
+        for (id, connectors, inward) in self.incoming.pairs().map(|(id, c)| (id, c, true))
+            .chain(self.outgoing.pairs().map(|(id,c)| (id,c,false))) {
+            let first = match connectors.first() { Some(c) => c, None => continue };
+            let direction = if inward { first.direction } else { -first.direction };
+            if connectors.iter().any(|c| c.direction.dot(&first.direction) < ALIGN) { return Vec::new(); }
+            let road = id.0.abs();
+            if road == 0 || !roads.get((road-1) as usize).map(|config| config.surface.marked()).unwrap_or(false) {
+                return Vec::new(); // No painted line into a gravel or dirt road.
+            }
+            if !approaches.iter().any(|(r,d)| *r == road && d.dot(&direction) > ALIGN) {
+                approaches.push((road,direction));
+            }
+        }
+        if approaches.len()!=2 || approaches[0].0==approaches[1].0 ||
+            approaches[0].1.dot(&approaches[1].1)>-ALIGN {
+            return Vec::new(); // Dead-end caps, genuine T/X, bends and overlaps.
+        }
+        let mut paths = Vec::new();
+        let mut matched_outgoing = Vec::new();
+        for (incoming_id, incoming_group) in self.incoming.pairs() {
+            if incoming_group.is_empty() { continue; }
+            let direction = incoming_group[0].direction;
+            let matches: Vec<_> = self.outgoing.pairs().filter(|(id, group)|
+                id.0.abs()!=incoming_id.0.abs() && !group.is_empty() &&
+                    group[0].direction.dot(&direction)>ALIGN).collect();
+            if matches.len()!=1 {return Vec::new();}
+            let (outgoing_id,outgoing_group) = matches[0];
+            if incoming_group.len()!=outgoing_group.len() || matched_outgoing.contains(outgoing_id) {
+                return Vec::new(); // No misleading continuation over lane merges/splits.
+            }
+            matched_outgoing.push(*outgoing_id);
+            let bundle = match self.connecting_lanes.get((*incoming_id,*outgoing_id)) {
+                Some(lanes) if lanes.len()==incoming_group.len()=>lanes,
+                _=>return Vec::new(),
+            };
+            for &LanePrototype(ref path, _, surface) in bundle.iter() {
+                let start=path.start();
+                let direction=path.start_direction();
+                let orthogonal=direction.orthogonal_right();
+                if !surface.marked() || path.length()<0.1 ||
+                    path.end_direction().dot(&direction)<ALIGN ||
+                    path.points.iter().any(|p| (*p-start).dot(&orthogonal).abs()>LATERAL_TOLERANCE) {
+                    return Vec::new(); // Actual lane bends/offset conflicts stay unmarked.
+                }
+                paths.push(path);
+            }
+        }
+        if matched_outgoing.len()!=self.outgoing.values().filter(|g| !g.is_empty()).count() {
+            return Vec::new();
+        }
+        paths
+    }
+
     pub fn morphable_from(&self, other: &IntersectionPrototype) -> bool {
         // TODO: make this better!!
-        (&self.area).rough_eq_by(&other.area, 0.1)
+        self.surface == other.surface && self.is_signalized_junction() == other.is_signalized_junction()
+            && (&self.area).rough_eq_by(&other.area, 0.1)
     }
 }
 
@@ -174,7 +301,7 @@ pub fn gesture_intent_smooth_paths(
                         (
                             *gesture_id,
                             *step_id,
-                            road_intent.lane_config,
+                            road_intent.lane_config.normalized(),
                             arc_line_path.to_line_path_with_max_angle(0.12),
                         )
                     })
@@ -185,16 +312,54 @@ pub fn gesture_intent_smooth_paths(
         .collect::<Vec<_>>()
 }
 
-#[allow(clippy::cognitive_complexity)]
+// Separate planar sections receive the exact same native road geometry algorithm.
+// Section key zero hashes exactly like the old GestureID; ordinary IDs stay stable.
+type FlatRoadSection = (RoadSectionKey, StepID, RoadLaneConfig, LinePath, bool, bool);
+
 pub fn calculate_prototypes(
     history: &PlanHistory<CBGestureIntent>,
     _current_result: &PlanResult<CBPrototypeKind>,
 ) -> Result<Vec<Prototype<CBPrototypeKind>>, AreaError> {
-    let gesture_intent_smooth_paths = gesture_intent_smooth_paths(history);
+    // Actual normal PlanManager activation in this isolated experimental schema.
+    // Invalid profiles/crossings must return errors, not flattened geometry.
+    if history.gestures.values().any(|entry| match entry.0.intent {
+        CBGestureIntent::Road(ref r) => r.vertical != RoadVerticalProfile::Ground,
+        _ => false,
+    }) {
+        return vertical_planning::calculate_grade_separated_plan(history)?.into_runtime_prototypes();
+    }
+    let sections = gesture_intent_smooth_paths(history).into_iter()
+        .map(|(id, step, config, path)| (RoadSectionKey::ordinary(id), step, config, path, true, true))
+        .collect();
+    calculate_flat_prototypes(sections)
+}
+
+/// Non-persistent information from the *actual* native subsection generator.
+/// Not part of actor state, save schema, or prototype identity.
+#[derive(Copy, Clone, Debug)]
+struct FlatLaneProvenance {
+    section: usize,
+    forward: bool,
+    at_raw_start: bool,
+    at_raw_end: bool,
+    id: PrototypeID,
+}
+
+fn calculate_flat_prototypes(
+    gesture_intent_smooth_paths: Vec<FlatRoadSection>,
+) -> Result<Vec<Prototype<CBPrototypeKind>>, AreaError> {
+    calculate_flat_prototypes_with_provenance(gesture_intent_smooth_paths, None)
+}
+
+#[allow(clippy::cognitive_complexity)]
+fn calculate_flat_prototypes_with_provenance(
+    gesture_intent_smooth_paths: Vec<FlatRoadSection>,
+    mut provenance: Option<&mut Vec<FlatLaneProvenance>>,
+) -> Result<Vec<Prototype<CBPrototypeKind>>, AreaError> {
 
     let gesture_areas_for_intersection = gesture_intent_smooth_paths
         .iter()
-        .map(|&(gesture_id, step_id, road_intent, ref path)| {
+        .map(|&(gesture_id, step_id, road_intent, ref path, _, _)| {
             (
                 Band::new_asymmetric(
                     path.clone(),
@@ -238,13 +403,14 @@ pub fn calculate_prototypes(
     const ROAD_CAP_DEPTH: N = 15.0;
 
     let road_caps = gesture_intent_smooth_paths.iter().flat_map(
-        |&(gesture_id, step_id, road_intent, ref path)| {
+        |&(gesture_id, step_id, road_intent, ref path, cap_start, cap_end)| {
             [
-                (path.start(), path.start_direction(), RoadPart::StartCap),
-                (path.end(), path.end_direction(), RoadPart::EndCap),
+                (path.start(), path.start_direction(), RoadPart::StartCap, cap_start),
+                (path.end(), path.end_direction(), RoadPart::EndCap, cap_end),
             ]
             .iter()
-            .map(|&(point, direction, role)| {
+            .filter(|item| item.3)
+            .map(|&(point, direction, role, _)| {
                 let orthogonal = direction.orthogonal_right();
                 let half_depth = direction * ROAD_CAP_DEPTH / 2.0;
                 let width_backward = orthogonal
@@ -296,10 +462,18 @@ pub fn calculate_prototypes(
                 pieces[0].0.start().x.to_bits(),
                 pieces[0].0.start().y.to_bits(),
             ]);
+            // Uniform junction surface: choose the highest-grade participating road.
+            // Its caps adopt the single road's surface; mixed junctions are deterministic.
+            let surface = pieces.iter().flat_map(|(_, label)| {
+                std::iter::once(&label.own_right_label).chain(label.left_labels.iter()).chain(label.right_labels.iter())
+            }).filter_map(|(id, _, _)| gesture_intent_smooth_paths.iter()
+                .find(|(gesture_id, _, _, _, _, _)| gesture_id == id).map(|(_, _, config, _, _, _)| config.surface))
+                .max().unwrap_or_default();
             Prototype {
                 representative_position: area.primitives[0].boundary.path().points[0],
                 kind: CBPrototypeKind::Road(RoadPrototype::Intersection(IntersectionPrototype {
                     area,
+                    surface,
                     incoming: CHashMap::new(),
                     outgoing: CHashMap::new(),
                     connecting_lanes: CHashMap::new(),
@@ -314,7 +488,7 @@ pub fn calculate_prototypes(
             .iter()
             .enumerate()
             .flat_map(
-                |(gesture_i, &(gesture_id, step_id, road_intent, ref path))| {
+                |(gesture_i, &(gesture_id, step_id, road_intent, ref path, _, _))| {
                     (0..road_intent.n_lanes_forward)
                         .map(|lane_i| {
                             (
@@ -338,6 +512,7 @@ pub fn calculate_prototypes(
                                     },
                                     PrototypeID::from_influences((gesture_id, step_id, offset_i)),
                                     if offset < 0.0 { path.reverse() } else { path },
+                                    road_intent.surface,
                                 )
                             })
                         })
@@ -348,7 +523,7 @@ pub fn calculate_prototypes(
 
         raw_lane_paths
             .into_iter()
-            .flat_map(|(gesture_side_id, lane_influence_id, raw_lane_path)| {
+            .flat_map(|(gesture_side_id, lane_influence_id, raw_lane_path, surface)| {
                 let mut start_trim = 0.0f32;
                 let mut start_influence = lane_influence_id;
                 let mut end_trim = raw_lane_path.length();
@@ -445,7 +620,18 @@ pub fn calculate_prototypes(
                             lane_influence_id.add_influences((exit_influence, entry_influence));
                         raw_lane_path
                             .subsection(exit_distance, entry_distance)
-                            .map(|subsection| (subsection, subsection_id))
+                            .map(|subsection| {
+                                if let Some(ref mut records) = provenance {
+                                    records.push(FlatLaneProvenance {
+                                        section: (gesture_side_id.0.abs() - 1) as usize,
+                                        forward: gesture_side_id.0 > 0,
+                                        at_raw_start: exit_distance.abs() <= 0.001,
+                                        at_raw_end: (entry_distance - raw_lane_path.length()).abs() <= 0.001,
+                                        id: subsection_id,
+                                    });
+                                }
+                                (subsection, subsection_id, surface)
+                            })
                     })
                     .collect::<Vec<_>>()
             })
@@ -455,47 +641,47 @@ pub fn calculate_prototypes(
     let switch_lane_paths = {
         #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
         enum SwitchLaneLabel {
-            Left(PrototypeID),
-            Right(PrototypeID),
+            Left(PrototypeID, RoadSurface),
+            Right(PrototypeID, RoadSurface),
         };
 
         let mut switch_lane_embedding = AreaEmbedding::new(30.0);
 
-        let right_lane_bands = intersected_lane_paths.iter().filter_map(|(path, id)| {
+        let right_lane_bands = intersected_lane_paths.iter().filter_map(|(path, id, surface)| {
             path.shift_orthogonally(0.5 * LANE_DISTANCE + 0.5 * SWITCHING_LANE_OVERLAP_TOLERANCE)
                 .map(|right_path| {
                     let band =
                         Band::new(right_path.clone(), SWITCHING_LANE_OVERLAP_TOLERANCE * 2.0);
-                    (band.as_area(), *id)
+                    (band.as_area(), *id, *surface)
                 })
         });
 
-        for (band_area, id) in right_lane_bands {
-            switch_lane_embedding.insert(band_area, SwitchLaneLabel::Right(id))
+        for (band_area, id, surface) in right_lane_bands {
+            switch_lane_embedding.insert(band_area, SwitchLaneLabel::Right(id, surface))
         }
 
-        let left_lane_bands = intersected_lane_paths.iter().filter_map(|(path, id)| {
+        let left_lane_bands = intersected_lane_paths.iter().filter_map(|(path, id, surface)| {
             path.shift_orthogonally(-0.5 * LANE_DISTANCE - 0.5 * SWITCHING_LANE_OVERLAP_TOLERANCE)
                 .map(|left_path| {
                     let band = Band::new(left_path.clone(), SWITCHING_LANE_OVERLAP_TOLERANCE * 2.0);
-                    (band.as_area(), *id)
+                    (band.as_area(), *id, *surface)
                 })
         });
 
-        for (band_area, id) in left_lane_bands {
-            switch_lane_embedding.insert(band_area, SwitchLaneLabel::Left(id))
+        for (band_area, id, surface) in left_lane_bands {
+            switch_lane_embedding.insert(band_area, SwitchLaneLabel::Left(id, surface))
         }
 
         switch_lane_embedding
             .view(AreaFilter::Function(Box::new(|labels| {
                 labels.iter().any(|label| {
-                    if let SwitchLaneLabel::Left(_) = label {
+                    if let SwitchLaneLabel::Left(_, _) = label {
                         true
                     } else {
                         false
                     }
                 }) && labels.iter().any(|label| {
-                    if let SwitchLaneLabel::Right(_) = label {
+                    if let SwitchLaneLabel::Right(_, _) = label {
                         true
                     } else {
                         false
@@ -505,7 +691,7 @@ pub fn calculate_prototypes(
             .get_unique_pieces()
             .into_iter()
             .filter_map(|(piece, piece_area_label)| {
-                if let SwitchLaneLabel::Right(own_id) = piece_area_label.own_right_label {
+                if let SwitchLaneLabel::Right(own_id, surface) = piece_area_label.own_right_label {
                     if piece.length() > MIN_SWITCHING_LANE_LENGTH {
                         let mut influenced_id = PrototypeID::from_influences(own_id);
                         influenced_id = influenced_id.add_influences(
@@ -516,7 +702,12 @@ pub fn calculate_prototypes(
                         );
                         influenced_id = influenced_id.add_influences(piece.points[0].x.to_bits());
                         influenced_id = influenced_id.add_influences(piece.points[0].y.to_bits());
-                        Some((piece, influenced_id))
+                        // Only draw a painted-line gap when both adjacent lanes are paved.
+                        let switch_surface = piece_area_label.left_labels.iter()
+                            .chain(piece_area_label.right_labels.iter())
+                            .map(|label| match *label { SwitchLaneLabel::Left(_, s) | SwitchLaneLabel::Right(_, s) => s })
+                            .fold(surface, |a, b| a.min(b));
+                        Some((piece, influenced_id, switch_surface))
                     } else {
                         None
                     }
@@ -541,18 +732,19 @@ pub fn calculate_prototypes(
         .chain(
             intersected_lane_paths
                 .into_iter()
-                .map(|(path, id)| Prototype {
+                .map(|(path, id, surface)| Prototype {
                     representative_position: path.points[0],
                     kind: CBPrototypeKind::Road(RoadPrototype::Lane(LanePrototype(
                         path,
                         CVec::new(),
+                        surface,
                     ))),
                     id,
                 }),
         )
-        .chain(switch_lane_paths.map(|(path, id)| Prototype {
+        .chain(switch_lane_paths.map(|(path, id, surface)| Prototype {
             representative_position: path.points[0],
-            kind: CBPrototypeKind::Road(RoadPrototype::SwitchLane(SwitchLanePrototype(path))),
+            kind: CBPrototypeKind::Road(RoadPrototype::SwitchLane(SwitchLanePrototype(path, surface))),
             id,
         }))
         .chain(
@@ -565,4 +757,148 @@ pub fn calculate_prototypes(
                 }),
         )
         .collect())
+}
+
+/// Browser-only render aid from the real road prototype engine. The authoring
+/// history, native lane actors, timings and route graph are not modified.
+pub fn straight_join_marking_meshes(history: &PlanHistory<CBGestureIntent>) -> Result<Vec<::michelangelo::Mesh>, AreaError> {
+    let configs: Vec<_> = gesture_intent_smooth_paths(history).iter().map(|(_,_,config,_)| *config).collect();
+    let mut meshes = Vec::new();
+    let prototypes=calculate_prototypes(history, &PlanResult::new())?;
+    let ends=junction_markings::OrdinaryEnds::new(prototypes.iter().filter_map(|p| match p.kind {CBPrototypeKind::Road(RoadPrototype::Lane(ref lane))=>Some(lane), _=>None}));
+    for prototype in &prototypes {
+        if let CBPrototypeKind::Road(RoadPrototype::Intersection(ref join))=prototype.kind {
+            // Keep each junction in its own modest mesh (u16 indices).
+            let mut mesh = ::michelangelo::Mesh::empty();
+            for path in join.straight_join_marking_paths(&configs) {
+                let (left,right)=::transport::ui::marker_mesh(path);
+                mesh += left + right;
+            }
+            for corner in junction_markings::corner_markings(join,&ends) {mesh += corner;}
+            if !mesh.indices.is_empty() {meshes.push(mesh);}
+        }
+    }
+    Ok(meshes)
+}
+
+#[cfg(test)]
+mod straight_join_tests {
+    use super::*;
+    use cb_planning::{Plan, Gesture, GestureID};
+    fn road(a:(N,N), b:(N,N), forward:usize, backward:usize, surface:RoadSurface)->(GestureID,Gesture<CBGestureIntent>) {
+        let start=P2::new(a.0,a.1);
+        let end=P2::new(b.0,b.1);
+        let direction=(end-start).normalize();
+        (GestureID::new(),Gesture::new(CBGestureIntent::Road(RoadIntent::new(
+            vec![Corner::new(start,Some(direction),Some(direction)),
+                Corner::new(end,Some(direction),Some(direction))], RoadLaneConfig::bounded(forward,backward,surface)))))
+    }
+    fn count(roads: Vec<(GestureID,Gesture<CBGestureIntent>)>) -> (usize,usize) {
+        let history=PlanHistory::new().and_then(std::iter::once(&Plan::from_gestures(roads)));
+        let configs:Vec<_>=gesture_intent_smooth_paths(&history).iter().map(|(_,_,config,_)|*config).collect();
+        let prototypes=calculate_prototypes(&history,&PlanResult::new()).unwrap();
+        let mut n=0;let mut all=0;
+        for p in &prototypes {
+            if let CBPrototypeKind::Road(RoadPrototype::Intersection(ref join))=p.kind {
+                let actual=join.connecting_lanes.values().map(|g|g.len()).sum::<usize>();
+                let candidates=join.straight_join_marking_paths(&configs);
+                n+=candidates.len();all+=actual;
+                assert_eq!(actual,join.connecting_lanes.values().map(|g|g.len()).sum::<usize>());
+            }
+        }
+        let meshes=straight_join_marking_meshes(&history).unwrap();
+        if n>0 {assert!(!meshes.is_empty());}
+        (n,all)
+    }
+    fn a() -> (GestureID,Gesture<CBGestureIntent>) { road((-100.,0.),(0.,0.),1,1,RoadSurface::Asphalt) }
+    fn b() -> (GestureID,Gesture<CBGestureIntent>) { road((0.,0.),(100.,0.),1,1,RoadSurface::Asphalt) }
+    #[test]
+    fn collinear_streets_mark_exactly_two_real_through_lanes_in_either_draw_direction() {
+        let (marked,native)=count(vec![a(),b()]);assert_eq!(marked,2);assert!(native>=marked);
+        assert_eq!(count(vec![a(),road((100.,0.),(0.,0.),1,1,RoadSurface::Asphalt)]).0,2);
+    }
+    #[test]
+    fn real_t_and_x_junctions_and_single_road_caps_never_gain_join_lines() {
+        assert_eq!(count(vec![a()]).0,0);
+        assert_eq!(count(vec![a(),b(),road((0.,0.),(0.,100.),1,1,RoadSurface::Asphalt)]).0,0);
+        assert_eq!(count(vec![a(),b(),road((0.,-100.),(0.,100.),1,1,RoadSurface::Asphalt)]).0,0);
+    }
+    fn corner_count(roads: Vec<(GestureID,Gesture<CBGestureIntent>)>) -> usize {
+        let history=PlanHistory::new().and_then(std::iter::once(&Plan::from_gestures(roads)));
+        let prototypes=calculate_prototypes(&history,&PlanResult::new()).unwrap();
+        let ends=junction_markings::OrdinaryEnds::new(prototypes.iter().filter_map(|p| match p.kind {CBPrototypeKind::Road(RoadPrototype::Lane(ref lane))=>Some(lane), _=>None}));
+        prototypes.iter().filter_map(|p| match p.kind {
+            CBPrototypeKind::Road(RoadPrototype::Intersection(ref join))=>Some(junction_markings::corner_markings(join,&ends).len()), _=>None
+        }).sum()
+    }
+    #[test]
+    fn real_t_x_have_only_outer_native_connector_markings() {
+        assert_eq!(corner_count(vec![road((-100.,0.),(100.,0.),1,1,RoadSurface::Asphalt),road((0.,0.),(0.,100.),1,1,RoadSurface::Asphalt)]),3);
+        assert_eq!(corner_count(vec![road((-100.,0.),(100.,0.),1,1,RoadSurface::Asphalt),road((0.,-100.),(0.,100.),1,1,RoadSurface::Asphalt)]),4);
+        assert_eq!(corner_count(vec![road((-100.,0.),(100.,0.),1,1,RoadSurface::Asphalt),road((0.,0.),(0.,100.),1,1,RoadSurface::Gravel)]),0);
+        assert_eq!(corner_count(vec![a(),b()]),0);
+        assert_eq!(corner_count(vec![a()]),0);
+    }
+    #[test]
+    fn changes_in_material_lanes_or_direction_never_gain_join_lines() {
+        assert_eq!(count(vec![a(),road((0.,0.),(100.,0.),1,1,RoadSurface::Gravel)]).0,0);
+        assert_eq!(count(vec![a(),road((0.,0.),(100.,0.),2,2,RoadSurface::Asphalt)]).0,0);
+        assert_eq!(count(vec![a(),road((0.,0.),(100.,60.),1,1,RoadSurface::Asphalt)]).0,0);
+    }
+}
+
+#[cfg(test)]
+mod surface_tests {
+    use super::{RoadLaneConfig, RoadSurface};
+    #[test]
+    fn bounds_preserve_surface_and_nonzero_total() {
+        let widest = RoadLaneConfig::bounded(usize::max_value(), 9, RoadSurface::Gravel);
+        assert_eq!((widest.n_lanes_forward, widest.n_lanes_backward, widest.surface), (6, 6, RoadSurface::Gravel));
+        let empty = RoadLaneConfig::bounded(0, 0, RoadSurface::Dirt);
+        assert_eq!((empty.n_lanes_forward, empty.n_lanes_backward, empty.surface), (1, 0, RoadSurface::Dirt));
+        assert!(RoadSurface::Asphalt.marked());
+        assert!(!RoadSurface::Gravel.marked());
+        assert!(!RoadSurface::Dirt.marked());
+        assert_eq!(RoadSurface::Asphalt.max(RoadSurface::Dirt), RoadSurface::Asphalt);
+    }
+
+    #[test]
+    fn surfaces_follow_lanes_caps_and_mixed_junctions() {
+        use super::{calculate_prototypes, RoadIntent, RoadPrototype, LanePrototype};
+        use cb_planning::{Plan, PlanHistory, PlanResult, Gesture, GestureID};
+        use planning::{CBGestureIntent, CBPrototypeKind};
+        use descartes::{P2, Corner, PointContainer};
+        let road = |start: P2, end: P2, surface| {
+            let direction = (end - start).normalize();
+            (GestureID::new(), Gesture::new(CBGestureIntent::Road(RoadIntent::new(
+                vec![Corner::new(start, Some(direction), Some(direction)),
+                     Corner::new(end, Some(direction), Some(direction))],
+                RoadLaneConfig::bounded(1, 1, surface)))))
+        };
+        let plan = Plan::from_gestures(vec![
+            road(P2::new(-100.0, 0.0), P2::new(100.0, 0.0), RoadSurface::Asphalt),
+            road(P2::new(0.0, -100.0), P2::new(0.0, 100.0), RoadSurface::Dirt),
+            road(P2::new(-100.0, 150.0), P2::new(100.0, 150.0), RoadSurface::Gravel),
+        ]);
+        let history = PlanHistory::new().and_then(std::iter::once(&plan));
+        let prototypes = calculate_prototypes(&history, &PlanResult::new()).expect("material roads should plan");
+        for surface in RoadSurface::ALL.iter() {
+            assert!(prototypes.iter().any(|p| match &p.kind {
+                CBPrototypeKind::Road(RoadPrototype::Lane(LanePrototype(_, _, s))) => s == surface,
+                _ => false,
+            }));
+            assert!(prototypes.iter().any(|p| match &p.kind {
+                CBPrototypeKind::Road(RoadPrototype::Intersection(intersection)) => &intersection.surface == surface,
+                _ => false,
+            }));
+        }
+        let junction = prototypes.iter().filter_map(|p| match &p.kind {
+            CBPrototypeKind::Road(RoadPrototype::Intersection(intersection)) if intersection.area.contains(P2::new(0.0, 0.0)) => Some(intersection),
+            _ => None,
+        }).next().expect("mixed junction exists");
+        assert_eq!(junction.surface, RoadSurface::Asphalt);
+        let lanes: Vec<_> = junction.connecting_lanes.values().flat_map(|lanes| lanes).collect();
+        assert!(!lanes.is_empty());
+        assert!(lanes.iter().all(|lane| lane.2 == RoadSurface::Asphalt));
+    }
 }

@@ -1,0 +1,308 @@
+/* Citybound modern UI. SPDX-License-Identifier: AGPL-3.0-only
+   The stylesheet deliberately targets existing game controls. No simulation logic is altered. */
+:root {
+  --cb-ink: #172534;
+  --cb-muted: #607181;
+  --cb-surface: #f7fafb;
+  --cb-border: #d7e1e7;
+  --cb-dock: #172532;
+  --cb-dock-hover: #304657;
+  --cb-dock-text: #e6edf2;
+  --cb-accent: #1d827a;
+  --cb-accent-hot: #51d6bd;
+  --cb-shadow: 0 12px 35px rgba(13, 30, 43, .22);
+}
+body { font-size: 15px; color: var(--cb-ink); }
+#logo { width: 96px; right: 22px; top: 10px; opacity: .76; pointer-events: none; }
+#version { right: 22px; top: 53px; opacity: .8; font-size: 11px; font-weight: 600; color: #233744; pointer-events: none; }
+#tools-root.ui2dTools {
+  left: 50%; right: auto; bottom: 14px; transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 28px); min-height: 74px;
+  padding: 8px 10px; box-sizing: border-box;
+  gap: 8px; flex-wrap: wrap; justify-content: center;
+  background: var(--cb-dock); border: 1px solid #415361;
+  border-radius: 16px; box-shadow: var(--cb-shadow); color: var(--cb-dock-text);
+}
+#tools-root .toolbar {
+  display: flex; flex-wrap: wrap; gap: 4px; margin: 0; align-items: center;
+  padding-right: 7px; border-right: 1px solid #40505e;
+}
+#tools-root #menu-toolbar { margin-left: 0; border-right: 0; padding-right: 0; }
+#tools-root .toolbar button {
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 4px; width: auto; min-width: 62px; height: 57px;
+  padding: 4px 9px; color: var(--cb-dock-text); border: 1px solid transparent;
+  background: transparent; border-radius: 9px; font-size: 11px; line-height: 1.15;
+  white-space: nowrap; text-align: center;
+}
+#tools-root .toolbar button .button-icon {
+  width: 26px; height: 26px; flex: 0 0 26px;
+  background-color: #e5eef5; background-size: 21px 21px; border: 0;
+  border-radius: 6px; filter: none; opacity: 1;
+}
+#tools-root .toolbar button:hover { background: var(--cb-dock-hover); }
+#tools-root .toolbar button.active,
+#tools-root .toolbar button[aria-pressed="true"] {
+  background: #254c50; border-color: #58bcab; color: #fff;
+}
+#tools-root .toolbar button.disabled,
+#tools-root .toolbar button:disabled { opacity: .4; cursor: not-allowed; background: transparent; }
+#tools-root .toolbar button.disabled:hover { border-color: transparent; }
+#tools-root .toolbar button .button-icon:hover { border: 0; }
+#tools-root #zoning-toolbar { padding-left: 3px; }
+#tools-root #zoning-toolbar button .button-icon { border-radius: 6px; background-clip: padding-box; padding: 0; background-blend-mode: normal; }
+#tools-root #zoning-toolbar button.active .button-icon { outline: 2px solid #fff; outline-offset: 2px; }
+#tools-root .toolbar button .cb-tool-label { font-weight: 500; }
+#tools-root .toolbar button:not(:has(.cb-tool-label))::after { font-weight: 500; }
+#tools-root #inspection:not(:has(.cb-tool-label))::after { content: "Inspect"; }
+#tools-root #planning:not(:has(.cb-tool-label))::after { content: "Plan"; }
+#tools-root #roads:not(:has(.cb-tool-label))::after { content: "Roads"; }
+#tools-root #zoning:not(:has(.cb-tool-label))::after { content: "Zones"; }
+#tools-root #undo:not(:has(.cb-tool-label))::after { content: "Undo"; }
+#tools-root #redo:not(:has(.cb-tool-label))::after { content: "Redo"; }
+#tools-root #menu:not(:has(.cb-tool-label))::after { content: "Menu"; }
+#tools-root #budgeting:not(:has(.cb-tool-label))::after { content: "Budget"; }
+#tools-root #residential:not(:has(.cb-tool-label))::after, #tools-root #Residential:not(:has(.cb-tool-label))::after { content: "Homes"; }
+#tools-root #commercial:not(:has(.cb-tool-label))::after, #tools-root #Commercial:not(:has(.cb-tool-label))::after { content: "Shops"; }
+#tools-root #industrial:not(:has(.cb-tool-label))::after, #tools-root #Industrial:not(:has(.cb-tool-label))::after { content: "Industry"; }
+#tools-root #agricultural:not(:has(.cb-tool-label))::after, #tools-root #Agricultural:not(:has(.cb-tool-label))::after { content: "Farms"; }
+#tools-root #recreational:not(:has(.cb-tool-label))::after, #tools-root #Recreational:not(:has(.cb-tool-label))::after { content: "Parks"; }
+#tools-root #administrative:not(:has(.cb-tool-label))::after, #tools-root #Administrative:not(:has(.cb-tool-label))::after { content: "Civic"; }
+#tools-root #offices:not(:has(.cb-tool-label))::after, #tools-root #Offices:not(:has(.cb-tool-label))::after { content: "Offices"; }
+#tools-root .ant-btn { height: 38px; border-radius: 8px; font-size: 13px; font-weight: 600; padding: 0 12px; }
+#tools-root .ant-btn-primary { background: #1d827a; border-color: #1d827a; color: white; }
+#tools-root .ant-btn-primary:hover { background: #24998e; border-color: #24998e; }
+#tools-root .ant-select-selection { background: #263d4d; color: #fff; border: 1px solid #5b6b77; border-radius: 8px; height: 38px; }
+#tools-root .ant-select-selection__rendered { line-height: 36px; }
+#tools-root .ant-select-arrow, #tools-root .ant-select-selection__placeholder { color: #d7e4ea; }
+#tools-root button:focus-visible, #windows-root button:focus-visible,
+#windows-root a:focus-visible, #windows-root input:focus-visible,
+#tools-root [tabindex]:focus-visible, #windows-root [tabindex]:focus-visible,
+summary:focus-visible { outline: 3px solid var(--cb-accent-hot); outline-offset: 2px; }
+#version { text-shadow: 0 1px 3px #fff; }
+#tools-root #main-toolbar { order: -10; }
+#tools-root #menu-toolbar { order: 1000; }
+#windows-root .window {
+  opacity: 1; background: var(--cb-surface); color: var(--cb-ink);
+  border: 1px solid var(--cb-border); border-radius: 13px; box-shadow: var(--cb-shadow);
+  padding: 16px; box-sizing: border-box;
+}
+#windows-root .window.menu {
+  position: absolute; top: 80px; right: 16px; margin: 0;
+  width: min(460px, calc(100vw - 32px)); height: auto;
+  max-height: calc(100vh - 190px); overflow: auto;
+  padding: 36px 12px 12px;
+}
+#windows-root .window.menu::after { display: none; }
+#windows-root .window.menu .ant-tabs { height: auto; }
+#windows-root .window.menu .ant-tabs-tabpane { padding: 12px 7px 8px; }
+#windows-root .window.menu .ant-tabs-tabpane p { max-width: 100%; }
+#windows-root .window.menu .ant-tabs-bar { margin-bottom: 5px; }
+#windows-root .window.menu .ant-tabs-tab { padding: 0 9px; font-size: 13px; border-radius: 7px 7px 0 0; }
+#windows-root .window.menu .ant-tabs-tab-active { color: #176f65; font-weight: 700; }
+#windows-root .window.menu .ant-tabs-tabpane h2 { font-size: 19px; line-height: 1.35; }
+#windows-root .window.menu .ant-tabs-tabpane h3 { font-size: 16px; margin-top: 16px; }
+#windows-root .window.menu .ant-tabs-tabpane p { font-size: 13px; line-height: 1.6; }
+#windows-root .window.menu .close-window {
+  position: absolute; display: grid; place-items: center; width: 30px; height: 30px; top: 7px; right: 8px;
+  border-radius: 7px; color: #34495a; font-size: 22px; line-height: 1; background: #e4ecf1;
+}
+#windows-root .window.menu .close-window:hover { color: #172534; background: #d5e1e8; }
+#windows-root .window.menu .become-patron { max-width: 100%; width: 100%; height: 45px; float: none; border-radius: 8px; background-size: 170px; }
+#windows-root .window.menu .formItem { flex-wrap: wrap; padding: 10px 0; gap: 6px 10px; }
+#windows-root .window.menu .formItem > * { margin: 0; }
+#windows-root .window.menu .formItem label { font-size: 13px; width: 130px; }
+#windows-root .window.menu .formItem .ant-slider { min-width: 95px; margin: 4px 12px; }
+#windows-root .window.building { border-radius: 11px; padding: 11px; max-height: calc(100vh - 150px); }
+#windows-root .window.building .household { padding: 8px 0; border-top: 1px solid var(--cb-border); }
+#windows-root .window.debug { max-height: calc(100% - 180px); overflow: auto; margin-top: 94px; }
+#windows-root .window.connection { margin-top: 100px; border-color: #ce902c; background: #fffaea; }
+#windows-root .sim-time {
+  top: 14px; left: 16px; width: 233px; padding: 12px 14px 19px; opacity: 1;
+  background: var(--cb-dock); color: #f9fbfc; border: 1px solid #415361;
+  border-radius: 13px; box-shadow: var(--cb-shadow); font-size: 23px; font-variant-numeric: tabular-nums;
+  letter-spacing: -.03em; font-weight: 700; z-index: 1000; box-sizing: border-box;
+}
+#windows-root .sim-time::before {
+  content: "SIMULATION"; display: block; color: #a9c2ca; font-size: 10px;
+  line-height: 1.2; margin-bottom: 6px; font-weight: 700; letter-spacing: .12em;
+}
+#windows-root .sim-time .ant-slider { float: right; width: 120px; margin: 7px 5px 0 12px; opacity: 1; }
+#windows-root .sim-time .ant-slider-rail { background: #526573; }
+#windows-root .sim-time .ant-slider-track { background: #52bbaa; }
+#windows-root .sim-time .ant-slider-handle { border-color: #51d6bd; }
+#windows-root .sim-time .ant-slider-mark { opacity: 1; font-size: 10px; font-weight: 500; letter-spacing: 0; }
+#windows-root .sim-time .ant-slider-mark-text { color: #b7c8cf; }
+#windows-root .sim-time .ant-slider-mark-text-active { color: #fff; }
+#errors { border-radius: 12px; box-shadow: var(--cb-shadow); }
+@media (max-width: 1000px) {
+  #tools-root.ui2dTools { min-height: 60px; padding: 6px; gap: 4px; }
+  #tools-root .toolbar { padding-right: 3px; gap: 1px; }
+  #tools-root .toolbar button { min-width: 48px; height: 48px; padding: 3px 4px; font-size: 10px; }
+  #tools-root .toolbar button .button-icon { width: 22px; height: 22px; flex-basis: 22px; background-size: 18px; }
+  #windows-root .window.menu { max-height: calc(100vh - 235px); }
+}
+@media (max-height: 560px) {
+  #windows-root .window.menu { top: 12px; max-height: calc(100vh - 155px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #windows-root .window, #tools-root button { transition: none; }
+}
+
+
+#windows-root .cb-build-notice { display: inline-block; font-weight: 600; color: #825709; background: #fff3d4; padding: 5px 9px; border-radius: 6px; }
+#windows-root .cb-menu-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+#windows-root .cb-menu-links a { color: #176f65; background: #e6f4f1; border: 1px solid #c8e3de; border-radius: 7px; padding: 7px 10px; font-size: 13px; font-weight: 600; }
+
+/* Release metadata is deliberately disabled until connected to real GitHub releases. */
+#windows-root .cb-version-wip { color: #78838b !important; }
+#windows-root .cb-version-wip::after { content: "  ·  WORK IN PROGRESS"; font-size: 10px; font-weight: 600; color: #8a969d; letter-spacing: .06em; }
+#windows-root .cb-release-wip { color: #7d8992; background: #e9eef1; border: 1px solid #d5dfe5; border-radius: 9px; padding: 10px; margin: 12px 0; }
+#windows-root .cb-release-wip h2, #windows-root .cb-release-wip h3, #windows-root .cb-release-wip-label { color: #7d8992 !important; }
+#windows-root .cb-release-wip small { font-size: 12px; font-weight: 400; }
+#windows-root .cb-release-progress-wip { opacity: .42; }
+#windows-root .cb-wip-badge { font-size: 10px; font-weight: 600; display: inline-block; padding: 2px 6px; border: 1px solid #b9c3c9; border-radius: 6px; }
+#windows-root .cb-contributor-credit { border-top: 1px solid var(--cb-border); padding-top: 9px; margin: 14px 0; }
+#windows-root .cb-contributor-credit h4 { color: #1d827a; font-size: 14px; }
+#windows-root .cb-contributor-credit a { color: #176f65; overflow-wrap: anywhere; }
+
+/* Supplemental live upstream metadata; local WIP stays explicitly separate. */
+#windows-root .cb-github-status { border-top: 1px solid var(--cb-border); margin: 14px 0; padding-top: 6px; }
+#windows-root .cb-github-status a { color: #176f65; overflow-wrap: anywhere; }
+#windows-root .cb-action { cursor: pointer; border: 1px solid #177d73; background: #e6f4f1; color: #176f65; border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+#windows-root .cb-action:disabled { opacity: .6; cursor: wait; }
+#windows-root .cb-status-warning { color: #825709; }
+#windows-root .window.menu .ant-tabs-tabpane { overflow-wrap: break-word; }
+#windows-root .window.menu .ant-tabs-nav-scroll { overflow-x: auto; }
+#tools-root.ui2dTools { max-height: 45vh; overflow-y: auto; }
+@media (max-width: 700px) {
+  #windows-root .window.menu { top: 72px; right: 8px; width: calc(100vw - 16px); max-height: calc(100vh - 230px); }
+  #windows-root .window.menu .ant-tabs-tab { padding: 0 6px; font-size: 12px; }
+}
+
+/* Compact inspector with explicit loading and empty-household states. */
+#windows-root .window.building { height: auto; min-height: 100px; width: min(255px, calc(100vw - 24px)); }
+#windows-root .window.building .household-list { flex: 1 1 auto; max-height: min(45vh, 360px); overflow-y: auto; }
+#windows-root .window.building .cb-inspection-empty { font-size: 13px; color: var(--cb-muted); margin: 4px 0; }
+#windows-root .window.building .close-window { border: 0; background: #e4ecf1; color: #172534; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 20px; }
+
+/* Road catalog: previews depict lane configurations, not different surfaces. */
+#tools-root .cb-road-catalog {
+  order: 1100; flex: 0 1 100%; min-width: 0; width: 100%; box-sizing: border-box;
+  padding: 8px 0 0; border-top: 1px solid #40505e;
+}
+#tools-root .cb-road-catalog-header {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 5px 12px; margin: 0 2px 6px;
+}
+#tools-root .cb-road-catalog-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px; }
+#tools-root .cb-road-catalog-title strong { font-size: 11px; letter-spacing: .1em; color: #b6d2d7; }
+#tools-root .cb-road-catalog-title span,
+#tools-root .cb-road-catalog-hint { font-size: 11px; color: #b5c6cf; }
+#tools-root .cb-road-catalog-grid { display: grid; grid-template-columns: repeat(6,minmax(78px,1fr)); gap: 6px; }
+#tools-root .cb-road-preset {
+  min-width: 0; color: #eef5f7; border: 1px solid #455d6c;
+  border-radius: 9px; background: #243746; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 4px 5px 7px; line-height: 1.2; text-align: center;
+}
+#tools-root .cb-road-preset:hover:not(:disabled) { background: #304957; border-color: #83b1b8; }
+#tools-root .cb-road-preset[aria-pressed="true"] { border-color: #70d4c2; background: #23504e; }
+#tools-root .cb-road-preset:disabled { cursor: not-allowed; opacity: .63; }
+#tools-root .cb-road-diagram { display: block; width: 100%; max-width: 100px; height: 48px; }
+#tools-root .cb-road-preset-label { color: #f0f7f8; font-size: 11px; font-weight: 600; }
+#tools-root .cb-road-preset-detail { color: #adcad3; font-size: 10px; margin-top: 3px; }
+@media (max-width: 700px) {
+  #tools-root .cb-road-catalog-grid { grid-template-columns: repeat(3,minmax(72px,1fr)); }
+  #tools-root .cb-road-diagram { height: 38px; }
+}
+
+/* Native road surface selector. */
+.cb-road-surfaces { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:4px 0 7px; }
+.cb-road-surfaces button { background:#233747; color:#e7f2f7; border:1px solid #526b79; border-radius:5px; font-size:11px; padding:4px 7px; display:inline-flex; gap:5px; align-items:center; cursor:pointer; }
+.cb-road-surfaces button[aria-pressed=true] { border-color:#70d4c2; background:#345660; box-shadow:inset 0 0 0 1px #70d4c2; }
+.cb-road-surfaces button:focus-visible { outline:2px solid #a6e9dc; outline-offset:2px; }
+.cb-road-surfaces button:disabled { opacity:.5; cursor:default; }
+.cb-road-swatch { display:inline-block; width:12px; height:12px; border:1px solid #e7f2f7; border-radius:3px; }
+.cb-road-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:5px 0 7px}.cb-road-tools button{border:1px solid #456878;border-radius:6px;color:#dceaf0;background:#203744;padding:5px 14px;font-size:12px;cursor:pointer}.cb-road-tools button[aria-pressed=true]{background:#1d595b;border-color:#76cfba;color:#fff}.cb-road-tools button:disabled{opacity:.5;cursor:default}
+/* Bulldozer: real plan-history demolition, never immediate actor deletion. */
+#tools-root #bulldozer .button-icon { background-image:url('./src/planning_browser/bulldozer-icon.svg'); }
+#tools-root .cb-bulldozer-panel { order:1200; align-self:stretch; flex:1 0 100%; padding:8px 2px 3px; border-top:1px solid #6c555a; min-width:0; max-width:500px; line-height:1.35; }
+#tools-root .cb-bulldozer-row { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+#tools-root .cb-bulldozer-row strong { font-size:11px; color:#ffc0b7; letter-spacing:.08em; }
+#tools-root .cb-bulldozer-row button { color:#f8e9e9; background:#344354; border:1px solid #755c61; border-radius:6px; padding:4px 7px; cursor:pointer; font-size:11px; }
+#tools-root .cb-bulldozer-row button[aria-pressed=true] { border-color:#ffa391; background:#624348; }
+#tools-root .cb-bulldozer-row button:focus-visible { outline:2px solid #ffc0b7; outline-offset:2px; }
+#tools-root .cb-bulldozer-row span { font-size:11px; color:#e7d2d0; margin-left:auto; }
+#tools-root .cb-bulldozer-status { margin-top:5px; font-size:12px; color:#fff; }
+#tools-root .cb-bulldozer-hint { margin-top:3px; font-size:11px; color:#e3bdb7; }
+
+
+.cb-direct-status{display:flex;gap:8px;align-items:center;color:#e3edf2;font-size:12px;padding:4px 8px;flex-wrap:wrap}.cb-direct-status button{font:inherit;border:1px solid #6b8291;background:#213847;color:inherit;border-radius:5px;padding:4px 8px}.cb-direct-status button:disabled{opacity:.42;cursor:not-allowed}
+
+/* Nacre display / readable UI typography; local font files and SIL OFL in assets/nacre. */
+@font-face{font-family:Comfortaa;src:url('./assets/nacre/comfortaa.woff2') format('woff2');font-style:normal;font-weight:300 700;font-display:swap}
+@font-face{font-family:Inter;src:url('./assets/nacre/inter.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
+:root{--nacre-display:Comfortaa,"Trebuchet MS",ui-rounded,system-ui,sans-serif;--nacre-sans:Inter,"Segoe UI",system-ui,sans-serif}
+body,button,input,textarea,select,.ant-tabs,.ant-input,.ant-btn,.ant-select,.ant-tooltip,.window,.ui2dTools{font-family:var(--nacre-sans)}
+.window h1{font-family:var(--nacre-display);font-weight:700;font-size:30px;line-height:1.18;letter-spacing:-.02em}
+.cb-revivor-monogram{display:block;width:92px;height:auto;margin-bottom:12px}
+
+/* Painted parking geometry with capacity; no fabricated parked vehicles. */
+#tools-root #parking .button-icon { background-image:url('./src/planning_browser/parking-icon.svg'); }
+#tools-root #parking-tools { border-top-color:#416877;max-width:680px; }
+#tools-root #parking-tools .cb-bulldozer-row strong {color:#bceee1;}
+#tools-root #parking-tools .cb-bulldozer-row span {color:#e5edf1;}
+
+#tools-root #paths .button-icon { background-image:url('./src/planning_browser/paths-icon.svg'); }
+
+/* Optional native-reported traffic overview. No viewport-sampled totals. */
+#tools-root #traffic-toolbar{order:950}
+#tools-root #traffic .button-icon{background-image:url('./src/transport_browser/traffic-icon.svg')}
+#windows-root .cb-traffic-panel{position:absolute;top:110px;left:16px;margin:0;width:min(342px,calc(100vw - 32px));max-height:calc(100vh - 210px);overflow:auto;padding:17px 16px 14px;z-index:900;pointer-events:auto;font-variant-numeric:tabular-nums}
+.cb-traffic-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:8px;gap:8px}
+.cb-traffic-header small{font-size:9px;letter-spacing:.13em;font-weight:700;color:var(--cb-accent)}
+.cb-traffic-header h2{font-family:var(--nacre-display);font-size:20px;line-height:1.2;font-weight:700;letter-spacing:-.02em;margin:4px 26px 0 0;color:var(--cb-ink)}
+#windows-root .cb-traffic-header .close-window{top:12px;right:12px;border:0;border-radius:7px;background:#e4ecf1;color:#34495a;width:28px;height:28px;font-size:21px;line-height:1}
+.cb-traffic-note{font-size:12px;color:var(--cb-muted);margin:0 0 12px;line-height:1.45}
+.cb-traffic-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.cb-traffic-metric{display:flex;flex-direction:column;gap:3px;min-width:0;background:#edf3f4;border:1px solid #dfe8eb;border-radius:9px;padding:10px 8px}
+.cb-traffic-metric strong{color:var(--cb-ink);font-size:23px;font-weight:700;line-height:1.05;letter-spacing:-.035em}
+.cb-traffic-metric span{font-size:11px;font-weight:650;line-height:1.25;color:var(--cb-ink)}
+.cb-traffic-metric small{font-size:9px;line-height:1.25;color:var(--cb-muted)}
+.cb-traffic-section{border-top:1px solid var(--cb-border);margin-top:13px;padding-top:12px}
+.cb-traffic-section h3{margin:0 0 9px;font-size:13px;font-weight:700;color:var(--cb-ink)}
+.cb-traffic-section-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px}
+.cb-traffic-section-heading h3{margin:0}
+.cb-traffic-refresh{font:600 10px var(--nacre-sans);padding:4px 8px;border:1px solid #b5d5cf;background:#e6f4f1;color:#176f65;border-radius:6px;cursor:pointer}
+.cb-traffic-refresh:disabled{opacity:.55;cursor:default}
+.cb-traffic-parking-details{display:flex;justify-content:space-between;gap:5px;font-size:11px;color:var(--cb-muted);margin:9px 0 0;flex-wrap:wrap}
+.cb-traffic-fine{font-size:10px;color:var(--cb-muted);line-height:1.4;margin:8px 0 0}
+.cb-traffic-stale{color:#946524;font-weight:600}
+.cb-traffic-signals{display:flex;gap:14px;flex-wrap:wrap;color:var(--cb-ink);font-size:11px}
+.cb-traffic-signals span{display:inline-flex;align-items:center;gap:4px}
+.cb-traffic-signals i{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #536a71}
+.cb-light-green{background:#29a679}.cb-light-red{background:#dc5d60}
+@media(max-height:650px){#windows-root .cb-traffic-panel{max-height:calc(100vh - 190px);top:100px}}
+@media(max-height:800px){
+ #windows-root .cb-traffic-panel{padding:12px 14px 11px;max-height:calc(100vh - 205px)}
+ .cb-traffic-header{margin-bottom:5px}.cb-traffic-note{margin-bottom:8px}
+ .cb-traffic-metric{padding:7px;gap:2px}.cb-traffic-fine{margin-top:6px}
+ .cb-traffic-section{margin-top:9px;padding-top:9px}.cb-traffic-section h3{margin-bottom:6px}
+ .cb-traffic-section-heading{margin-bottom:6px}.cb-traffic-section-heading h3{margin:0}
+ .cb-traffic-parking-details{margin-top:6px}
+}
+
+/* Genesis revival brand. Keep legacy IDs and local storage for existing worlds. */
+#logo{width:auto;right:22px;top:17px;font-family:var(--nacre-display);font-size:23px;font-weight:700;letter-spacing:.10em;line-height:1;color:#233744;opacity:.88;text-align:right}
+#version{top:43px}
+.genesis-wordmark{font-family:var(--nacre-display);font-size:30px;font-weight:700;letter-spacing:.09em;color:var(--cb-ink);line-height:1.2;margin:13px 0 16px}
+
+/* Measured browser draw performance only; no simulated statistics. */
+.genesis-performance-hud{position:absolute;top:15px;left:50%;transform:translateX(-50%);z-index:850;pointer-events:none;background:#142e36e8;color:#f0f7f7;border:1px solid #5b787d;border-radius:8px;padding:7px 10px;font:600 11px var(--nacre-sans);white-space:nowrap;font-variant-numeric:tabular-nums;}
+@media(max-width:700px){.genesis-performance-hud{top:68px;font-size:10px;padding:5px 7px;}}
+
+/* Human-readable Genesis release identity; technical native version remains in diagnostics. */
+#alpha-build{position:absolute;right:22px;top:43px;font:700 10px var(--nacre-sans);letter-spacing:.065em;color:#233744;text-align:right;pointer-events:none;text-shadow:0 1px 3px #fff}
+#version{top:59px;font-size:12px;font-weight:600;right:22px}
+@media(max-width:600px){#logo{font-size:18px;right:12px;top:12px}#alpha-build{right:12px;top:34px;font-size:8px;letter-spacing:0}#version{right:12px;top:47px;font-size:10px}}

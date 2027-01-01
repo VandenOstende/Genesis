@@ -1,10 +1,10 @@
 import * as React from 'react';
 import { SharedState } from '../../citybound';
 import { InsertControlPointInteractable } from './InsertControlPointInteractable';
-import { SplitControlPointInteractable } from './SplitControlPointInteractable';
 import { ChangeNLanesInteractable } from './ChangeNLanesInteractable';
 
-export function RoadInteractables({ state, currentProject }: {
+export function RoadInteractables({ tx,state, currentProject }: {
+    tx:any;
     state: SharedState;
     currentProject: string;
 }) {
@@ -12,9 +12,8 @@ export function RoadInteractables({ state, currentProject }: {
         {Object.keys(state.planning.rendering.roadInfos).map(gestureId => {
             let { centerLine, outline, nLanesForward, nLanesBackward } = state.planning.rendering.roadInfos[gestureId];
             return <>
-                <InsertControlPointInteractable {...{ gestureId, centerLine, state, currentProject }} />
-                <SplitControlPointInteractable {...{ gestureId, centerLine, nLanesBackward, nLanesForward, state, currentProject }} />
-                <ChangeNLanesInteractable {...{ gestureId, centerLine, nLanesBackward, nLanesForward, state, currentProject }} />
+                <InsertControlPointInteractable {...{ tx,gestureId, centerLine, state, currentProject }} />
+                <ChangeNLanesInteractable {...{ tx,gestureId, centerLine, nLanesBackward, nLanesForward, state, currentProject }} />
             </>;
         })}
     </>;

@@ -27,3 +27,12 @@ kay_codegen = {version = "0.3.10", features = ["serde-serialization"]}
 
 [profile.release]
 debug = true
+[patch.crates-io]
+compact = { path = "../vendor/compact-0.2.16" }
+kay = { path = "../vendor/kay-0.5.1" }
+chunky = { path = "../vendor/chunky-0.3.7" }
+kay_codegen = { path = "../vendor/kay_codegen-0.3.10" }
+
+stdweb = { path = "../vendor/stdweb-0.4.20" }
+
+[workspace]

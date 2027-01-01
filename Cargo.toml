@@ -39,3 +39,8 @@ codegen-units = 4
 
 [features]
 embed_assets = ["rust-embed-flag/embed_assets"]
+[patch.crates-io]
+compact = { path = "vendor/compact-0.2.16" }
+kay = { path = "vendor/kay-0.5.1" }
+chunky = { path = "vendor/chunky-0.3.7" }
+kay_codegen = { path = "vendor/kay_codegen-0.3.10" }

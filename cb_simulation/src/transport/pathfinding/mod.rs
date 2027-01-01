@@ -16,6 +16,8 @@ pub trait Link: Actor {
 
     fn self_as_route(&self) -> Option<(Location, CommunicatedRoutingEntry)>;
     fn can_be_landmark(&self) -> bool;
+    // Long grade-separated flat sections must remain routable even without a nearby at-grade junction.
+    fn can_seed_grade_landmark(&self)->bool { false }
 
     fn map_connected_link_to_idx(&self, link: LinkID) -> Option<usize>;
     // TODO: would be nice to return impl Iterator here, but not supported yet in Traits
@@ -23,6 +25,7 @@ pub trait Link: Actor {
     fn predecessors(&self) -> Vec<LinkConnection>;
 
     fn after_route_forgotten(&mut self, forgotten_route: Location, world: &mut World);
+    fn on_native_location_changed(&self, _world:&mut World) {}
 
     fn on_connect(&mut self) {
         self.core_mut().routing_timeout = ROUTING_TIMEOUT_AFTER_CHANGE;
@@ -50,7 +53,7 @@ pub trait Link: Actor {
                     world,
                 );
             }
-        } else if self.can_be_landmark() && self.predecessors().len() >= MIN_LANDMARK_INCOMING {
+        } else if self.can_be_landmark() && (self.predecessors().len() >= MIN_LANDMARK_INCOMING || self.can_seed_grade_landmark()) {
             *self.core_mut() = PathfindingCore {
                 location: Some(Location::landmark(self.id_as())),
                 hops_from_landmark: 0,
@@ -61,7 +64,8 @@ pub trait Link: Actor {
                 tell_to_forget_next_tick: CVec::new(),
                 routing_timeout: ROUTING_TIMEOUT_AFTER_CHANGE,
                 attachees: self.core().attachees.clone(),
-            }
+            };
+            self.on_native_location_changed(world);
         }
 
         if self.core().routing_timeout > 0 {
@@ -237,6 +241,7 @@ pub trait Link: Actor {
                 routing_timeout: ROUTING_TIMEOUT_AFTER_CHANGE,
                 attachees: self.core().attachees.clone(),
             };
+            self.on_native_location_changed(world);
         }
     }
 
@@ -356,8 +361,25 @@ pub enum RoughLocationResolve {
     SameAs(RoughLocationID),
 }
 
+pub enum ActiveAccessResolve {
+    Done(Option<::transport::active_routing::ActiveAccess>),
+    SameAs(RoughLocationID),
+}
+
+pub trait ActiveAccessRequester {
+    fn active_access_resolved(&mut self, rough_location:RoughLocationID, access:&compact::COption<::transport::active_routing::ActiveAccess>, world:&mut World);
+}
+
 pub trait RoughLocation {
     fn resolve(&self) -> RoughLocationResolve;
+
+    fn active_access(&self)->ActiveAccessResolve {
+        match self.resolve(){RoughLocationResolve::SameAs(id)=>ActiveAccessResolve::SameAs(id),RoughLocationResolve::Done(_,_)=>ActiveAccessResolve::Done(None)}
+    }
+
+    fn resolve_as_active_access(&mut self,requester:ActiveAccessRequesterID,rough_location:RoughLocationID,world:&mut World){
+        match self.active_access(){ActiveAccessResolve::Done(info)=>requester.active_access_resolved(rough_location,::compact::COption(info),world),ActiveAccessResolve::SameAs(other)=>other.resolve_as_active_access(requester,rough_location,world)}
+    }
 
     fn resolve_as_location(
         &mut self,
