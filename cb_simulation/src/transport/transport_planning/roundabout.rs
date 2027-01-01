@@ -30,10 +30,12 @@ const MIN_WEAVE: N = 4.0;
 /// Lateral distance at which a car on an entry would touch one on the ring.
 const SIDE_CLEARANCE: N = 3.0;
 const HALF_CAR: N = 2.5;
-/// A car this close before the merge blocks an entry even when standing still.
+/// A car on the ring that is less than this much further from the merge than an
+/// entering car at its give-way line blocks the entry, even when standing still.
 /// Moving cars block earlier: two seconds of travel are added in microtraffic.
 const PRIORITY_DISTANCE: N = 8.0;
-const LOOKBACK: N = 22.0;
+const LOOKBACK: N = 30.0;
+const SIDE_ENTRY_DISTANCE: N = 8.0;
 
 impl RoundaboutIntent {
     pub fn bounded(self) -> Self {
@@ -145,6 +147,19 @@ fn meets(a: P2, b: P2) -> bool {
     (a - b).norm() < ::dimensions::LANE_CONNECTION_TOLERANCE
 }
 
+fn meets_side_by_side(a: &LinePath, b: &LinePath) -> bool {
+    a.start_direction().dot(&b.start_direction()) > 0.95 && (a.start() - b.start()).norm() < SIDE_ENTRY_DISTANCE
+}
+
+/// Two entry lanes of the same road take turns, because their cars would touch
+/// before they reach the ring. Recognizable by its empty overlap (start = end).
+fn side_entry(held: LaneID, reporter_line: N, held_line: N) -> Interaction {
+    Interaction::Conflicting {
+        conflicting: held, start: reporter_line, end: reporter_line,
+        conflicting_start: held_line, conflicting_end: held_line, can_weave: false,
+    }
+}
+
 /// One-sided priority, as pairs of (lane that reports, interaction).
 /// A ring car near the merge holds entering cars at their give-way line. Once
 /// a car has passed that line it is reported to the ring as a car to follow.
@@ -164,8 +179,13 @@ pub fn yield_rules(lanes: &[(LaneID, LinePath)]) -> Vec<(LaneID, Interaction)> {
         (at - HALF_CAR).max(0.3).min(length)
     };
     let line_of = |entry: &LinePath| {
-        lanes.iter().filter(|(_, o)| meets(o.end(), entry.end()) && !is_entry(o))
-            .map(|(_, ring)| give_way(entry, ring))
+        // With several lanes per direction the neighbouring entry curves in
+        // front of this one just before it reaches the ring.
+        let onto_ring = lanes.iter().filter(|(_, o)| meets(o.end(), entry.end()) && !meets(o.start(), entry.start())).collect::<Vec<_>>();
+        let neighbours = lanes.iter().filter(|(_, o)| is_entry(o)
+            && onto_ring.iter().any(|(_, ring)| meets(ring.start(), o.end())));
+        onto_ring.iter().cloned().chain(neighbours)
+            .map(|(_, other)| give_way(entry, other))
             .min_by_key(|d| OrderedFloat(*d)).unwrap_or(0.3)
     };
     let mut rules = Vec::new();
@@ -180,9 +200,17 @@ pub fn yield_rules(lanes: &[(LaneID, LinePath)]) -> Vec<(LaneID, Interaction)> {
             if seen.contains(&other_id) { continue; }
             seen.push(other_id);
             let other_length = other.length();
-            let mut start = other_length + beyond - PRIORITY_DISTANCE;
-            if is_entry(other) { start = start.max(line_of(other)); }
             let projected = other_length + beyond - (entry_length - line);
+            let mut start = projected - PRIORITY_DISTANCE;
+            if is_entry(other) { start = start.max(line_of(other)); }
+            // Lanes of one road enter side by side: see `side_entry`.
+            if is_entry(other) && meets_side_by_side(entry, other) {
+                for &(reporter, held, reporter_line, held_line) in &[
+                    (other_id, entry_id, line_of(other), line), (entry_id, other_id, line, line_of(other)),
+                ] {
+                    rules.push((reporter, side_entry(held, reporter_line, held_line)));
+                }
+            }
             rules.push((other_id, Interaction::Conflicting {
                 conflicting: entry_id, start, end: other_length + beyond,
                 conflicting_start: line, conflicting_end: entry_length, can_weave: false,

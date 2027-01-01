@@ -22,6 +22,8 @@ pub struct Time {
     speed: u16,
 }
 
+const CYCLES_BETWEEN_TICKS: u8 = 4;
+
 impl Time {
     pub fn spawn(id: TimeID, _: &mut World) -> Time {
         Time {
@@ -33,7 +35,21 @@ impl Time {
     }
 
     pub fn progress(&mut self, world: &mut World) {
-        for _ in 0..self.speed {
+        self.run_ticks(self.speed, 0, world);
+    }
+
+    /// Runs the ticks of one frame one by one. Messages between actors need a
+    /// few cycles to arrive: without the pause, traffic at a high game speed
+    /// would drive many ticks on outdated information.
+    pub fn run_ticks(&mut self, remaining: u16, pause: u8, world: &mut World) {
+        if remaining == 0 {
+            return;
+        }
+        if pause > 0 {
+            self.id.run_ticks(remaining, pause - 1, world);
+            return;
+        }
+        {
             TemporalID::global_broadcast(world).tick(
                 1.0 / (TICKS_PER_SIM_SECOND as f32),
                 self.current_instant,
@@ -53,6 +69,7 @@ impl Time {
             }
             self.current_instant += Ticks(1);
         }
+        self.id.run_ticks(remaining - 1, CYCLES_BETWEEN_TICKS, world);
     }
 
     pub fn wake_up_in(&mut self, remaining_ticks: Ticks, sleeper_id: SleeperID, _: &mut World) {

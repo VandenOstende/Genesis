@@ -165,6 +165,31 @@ const ROUNDABOUT_SPEED: f32 = 6.0;
 const ROUNDABOUT_ROOM: f32 = 10.0;
 const ROUNDABOUT_SLOW: f32 = 2.0;
 
+/// Entry lanes of one road take turns of this many ticks when cars wait on
+/// both. Nobody starts in the last part, so that the previous car is visible.
+const SIDE_ENTRY_TURN: usize = 240;
+const SIDE_ENTRY_CLEARANCE: usize = 60;
+const SIDE_ENTRY_ZONE: f32 = 12.0;
+
+/// Whether `lane` goes before `other` in this turn; a new order every turn, so
+/// that a constant stream on one lane cannot keep the other waiting.
+fn side_entry_turn(lane: u32, other: u32, tick: usize) -> bool {
+    let turn = (tick / SIDE_ENTRY_TURN) as u32;
+    let rank = |id: u32| {
+        let mixed = (id ^ turn.wrapping_mul(0x85EB_CA6B)).wrapping_mul(0x9E37_79B1);
+        ((mixed ^ (mixed >> 15)).wrapping_mul(0xC2B2_AE35), id)
+    };
+    tick % SIDE_ENTRY_TURN < SIDE_ENTRY_TURN - SIDE_ENTRY_CLEARANCE && rank(lane) < rank(other)
+}
+
+fn holds_side_entry(cars: &[LaneCar], line: f32, other_has_turn: bool) -> bool {
+    cars.iter().any(|car| {
+        let past = *car.position + 2.0 * car.velocity > line && *car.position > line - 1.0;
+        let waiting = *car.position + 2.0 * car.velocity > line - SIDE_ENTRY_ZONE;
+        past || (waiting && !other_has_turn)
+    })
+}
+
 impl Lane {
     /// Ordinary connecting lanes always have a signal plan; ring, entry and
     /// exit lanes of a roundabout never do.
@@ -500,7 +525,9 @@ impl Temporal for Lane {
             }
         }
 
-        // ASSUMPTION: only one interaction per Lane/Lane pair
+        // ASSUMPTION: only one interaction per Lane/Lane pair, except on
+        // roundabouts, where the obstacles for one partner are combined.
+        let mut combined: Vec<(LaneLikeID, CVec<Obstacle>)> = Vec::new();
         for interaction in self.connectivity.interactions.iter() {
             let cars = self.microtraffic.cars.iter();
 
@@ -508,19 +535,42 @@ impl Temporal for Lane {
                 == interaction.direct_partner().as_raw().instance_id as usize
                     % TRAFFIC_LOGIC_THROTTLING
             {
-                let maybe_obstacles = obstacles_for_interaction(
-                    interaction,
-                    cars,
-                    self.microtraffic.obstacles.iter(),
-                    on_roundabout,
-                );
+                let maybe_obstacles = match *interaction {
+                    Interaction::Conflicting { conflicting, start, end, conflicting_start, .. }
+                        if on_roundabout && start == end => {
+                        let other_has_turn = side_entry_turn(
+                            conflicting.as_raw().instance_id,
+                            self.id.as_raw().instance_id,
+                            current_instant.ticks(),
+                        );
+                        Some(if holds_side_entry(&self.microtraffic.cars, start, other_has_turn) {
+                            vec![Obstacle::standing_at(conflicting_start)].into()
+                        } else {
+                            CVec::new()
+                        })
+                    }
+                    _ => obstacles_for_interaction(
+                        interaction,
+                        cars,
+                        self.microtraffic.obstacles.iter(),
+                        on_roundabout,
+                    ),
+                };
 
                 if let Some(obstacles) = maybe_obstacles {
-                    interaction
-                        .direct_partner()
-                        .add_obstacles(obstacles, self.id_as(), world);
+                    let partner = interaction.direct_partner();
+                    if !on_roundabout {
+                        partner.add_obstacles(obstacles, self.id_as(), world);
+                    } else if let Some(entry) = combined.iter_mut().find(|entry| entry.0 == partner) {
+                        entry.1.extend(obstacles.iter().cloned());
+                    } else {
+                        combined.push((partner, obstacles));
+                    }
                 }
             }
+        }
+        for (partner, obstacles) in combined {
+            partner.add_obstacles(obstacles, self.id_as(), world);
         }
     }
 }
