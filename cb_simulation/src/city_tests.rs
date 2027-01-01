@@ -21,7 +21,7 @@ use transport::transport_planning::{RoadIntent, RoadLaneConfig, RoadSurface, rou
 type N = f32;
 type Gestures = Vec<(GestureID, Gesture<CBGestureIntent>)>;
 
-fn gesture(intent: CBGestureIntent) -> (GestureID, Gesture<CBGestureIntent>) { (GestureID::new(), Gesture::new(intent)) }
+pub fn gesture(intent: CBGestureIntent) -> (GestureID, Gesture<CBGestureIntent>) { (GestureID::new(), Gesture::new(intent)) }
 
 pub type GestureAt = (GestureID, Gesture<CBGestureIntent>);
 
@@ -34,7 +34,7 @@ pub fn road(a: P2, b: P2) -> (GestureID, Gesture<CBGestureIntent>) {
 
 /// A point beside a road through the centre: `along` from the centre, `side` to
 /// the right when looking away from it.
-fn beside(degrees: N, along: N, side: N) -> P2 {
+pub fn beside(degrees: N, along: N, side: N) -> P2 {
     let d = V2::new(degrees.to_radians().cos(), degrees.to_radians().sin());
     P2::new(0., 0.) + d * along + d.orthogonal_right() * side
 }
@@ -86,6 +86,10 @@ pub struct Seen {
     /// Lanes on a roundabout, cars on them, and lanes that wait to disappear.
     pub ring: (usize, usize),
     pub unbuilding: usize,
+    pub transit: Option<::transport::transit::Transit>,
+    /// Buses on lanes, and the smallest space behind one.
+    pub buses: Vec<TripID>,
+    pub behind_bus: Option<f32>,
 }
 
 pub struct City { sys: Option<Box<ActorSystem>>, seen: Rc<RefCell<Seen>>, save: std::path::PathBuf, pub tick: usize, pub speed: u16 }
@@ -122,9 +126,23 @@ impl City {
             let mut seen = out.borrow_mut();
             seen.cars += l.microtraffic.cars.len();
             if l.on_roundabout() { seen.ring.0 += 1; seen.ring.1 += l.microtraffic.cars.len(); }
+            for (i, car) in l.microtraffic.cars.iter().enumerate().filter(|(_, car)| car.bus.is_some()) {
+                seen.buses.push(car.trip);
+                if i > 0 {
+                    let space = car.rear() - l.microtraffic.cars[i - 1].front();
+                    seen.behind_bus = Some(seen.behind_bus.map_or(space, |s| s.min(space)));
+                }
+            }
             if l.construction.unbuilding_for.is_some() { seen.unbuilding += 1; }
             Fate::Live
         }, false);
+        let out = seen.clone();
+        sys.add_handler::<::transport::lane::SwitchLane, Look, _>(move |_, l, _| {
+            out.borrow_mut().buses.extend(l.microtraffic.cars.iter().filter(|car| car.bus.is_some()).map(|car| car.trip));
+            Fate::Live
+        }, false);
+        let out = seen.clone();
+        sys.add_handler::<::transport::transit::Transit, Look, _>(move |_, t, _| { out.borrow_mut().transit = Some(t.clone()); Fate::Live }, false);
         City { sys: Some(sys), seen, save, tick, speed }
     }
 
@@ -176,6 +194,10 @@ impl City {
             world.send(all, Look);
         })* } }
         ask!(Family GroceryShop Bakery Mill CowFarm Building ParkingDirectory Lane);
+        let all = ::transport::lane::SwitchLaneID::global_broadcast(world).as_raw();
+        world.send(all, Look);
+        let transit = ::transport::transit::TransitID::global_first(world).as_raw();
+        world.send(transit, Look);
         sys.process_all_messages();
         assert!(!sys.panic_happened);
         self.seen.borrow().clone()

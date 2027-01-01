@@ -2,6 +2,7 @@ use kay::{ActorSystem, Fate, World, Actor, TypedID};
 use compact::{CVec, CDict, COption};
 use transport::active_routing::{ActiveAccess,ActiveRoute};
 use transport::active_mobility::{ActiveMobilityID,ActiveQuoteRequester,ActiveQuoteRequesterID};
+use transport::transit::{TransitID,BusRide,BusQuote,BusQuoteRequester,BusQuoteRequesterID};
 use transport::pathfinding::{ActiveAccessRequester,ActiveAccessRequesterID};
 use super::resources::{Inventory, Entry, Resource, ResourceAmount};
 use super::households::OfferID;
@@ -97,6 +98,7 @@ pub struct EvaluatedDeal {
     pub deal: Deal,
     pub opening_hours: TimeOfDayRange,
     pub active_route: COption<ActiveRoute>,
+    pub bus: COption<BusRide>,
     pub travel_duration: Duration,
 }
 
@@ -122,6 +124,7 @@ pub struct TripCostEstimator {
     active_source: COption<ActiveAccess>,
     active_destination: COption<ActiveAccess>,
     active_resolved: u8,
+    car_distance: Option<f32>,
     instant: Instant,
 }
 
@@ -155,7 +158,7 @@ impl TripCostEstimator {
             source: None,
             n_resolved: 0,
             destination: None,
-            active_source:COption(None),active_destination:COption(None),active_resolved:0,instant,
+            active_source:COption(None),active_destination:COption(None),active_resolved:0,car_distance:None,instant,
         }
     }
 
@@ -229,8 +232,41 @@ impl LocationRequester for TripCostEstimator {
 
 impl DistanceRequester for TripCostEstimator {
     fn on_distance(&mut self, maybe_distance: Option<f32>, world: &mut World) {
-        const ASSUMED_AVG_SPEED: f32 = 10.0; // m/s
+        // Members who may walk or cycle can also take the bus.
+        if let (Some(source), Some(destination)) = (&self.active_source.0, &self.active_destination.0) {
+            self.car_distance = maybe_distance;
+            TransitID::global_first(world).quote(source.clone(), destination.clone(),
+                maybe_distance.map(|d| d / ASSUMED_AVG_SPEED), self.id_as(), world);
+        } else {
+            self.finish_by_car(maybe_distance, world);
+        }
+    }
+}
 
+impl BusQuoteRequester for TripCostEstimator {
+    fn on_bus_quote(&mut self, quote: &COption<BusQuote>, world: &mut World) {
+        if let Some(ref quote) = quote.0 {
+            let travel = Duration(quote.seconds.ceil() as u32);
+            let evaluated_deals = self.base_result.evaluated_deals.iter().map(|d| {
+                let mut d = d.clone();
+                d.deal.duration += travel;
+                d.opening_hours = d.opening_hours.earlier_by(travel);
+                d.bus = COption(Some(quote.ride.clone()));
+                d.travel_duration = travel;
+                d
+            }).collect();
+            self.requester.on_result(EvaluatedSearchResult { evaluated_deals, ..self.base_result }, world);
+            self.id.done(world);
+        } else {
+            self.finish_by_car(self.car_distance, world);
+        }
+    }
+}
+
+const ASSUMED_AVG_SPEED: f32 = 10.0; // m/s
+
+impl TripCostEstimator {
+    fn finish_by_car(&mut self, maybe_distance: Option<f32>, world: &mut World) {
         let result = if let Some(distance) = maybe_distance {
             EvaluatedSearchResult {
                 evaluated_deals: self

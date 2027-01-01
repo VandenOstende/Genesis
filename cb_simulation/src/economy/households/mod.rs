@@ -489,7 +489,7 @@ pub trait Household:
                     *task = if let TaskState::IdleAt(location) = task.state {
                         Task {
                             goal: Some((best.deal.main_given(), best.offer)),
-                            duration: if best.active_route.0.is_some(){Duration(best.deal.duration.0.saturating_sub(best.travel_duration.0))}else{best.deal.duration},
+                            duration: if best.active_route.0.is_some()||best.bus.0.is_some(){Duration(best.deal.duration.0.saturating_sub(best.travel_duration.0))}else{best.deal.duration},
                             state: TaskState::GettingReadyAt(location),
                         }
                     } else {
@@ -548,7 +548,7 @@ pub trait Household:
                 member,
                 world,
             );
-            self.start_trip(member, instant, &best.active_route, world);
+            self.start_trip(member, instant, &best.active_route, &best.bus, world);
         } else {
             debug(
                 LOG_T,
@@ -570,7 +570,7 @@ pub trait Household:
         }
     }
 
-    fn start_trip(&mut self, member: MemberIdx, instant: Instant, active_route:&COption<::transport::active_routing::ActiveRoute>, world: &mut World) {
+    fn start_trip(&mut self, member: MemberIdx, instant: Instant, active_route:&COption<::transport::active_routing::ActiveRoute>, bus:&COption<::transport::transit::BusRide>, world: &mut World) {
         if let Task {
             goal: Some((resource, offer)),
             state: TaskState::GettingReadyAt(source),
@@ -579,7 +579,7 @@ pub trait Household:
         {
             let trip = TripID::spawn_with_owner(
                 source,offer.household.into(),Some(self.id_as()),instant,
-                ::transport::trip_owner::TripOwner{household:self.id_as(),member},self.can_use_parking(),active_route.clone(),world,
+                ::transport::trip_owner::TripOwner{household:self.id_as(),member},self.can_use_parking(),active_route.clone(),bus.clone(),world,
             );
             // Record the exact native TripID before its asynchronous creation
             // acknowledgement so destruction cannot miss an in-flight owner.
@@ -826,7 +826,7 @@ pub trait Household:
                     },
                     deal: offer.deal.clone(),
                     opening_hours: offer.opening_hours,
-                    active_route:COption(None),travel_duration:Duration(0),
+                    active_route:COption(None),bus:COption(None),travel_duration:Duration(0),
                 }]
                 .into(),
             };

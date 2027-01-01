@@ -33,6 +33,7 @@ impl PlanningLogic for CBPlanningLogic {
             ::transport::transport_planning::calculate_prototypes,
             ::parking::calculate_prototypes,
             ::transport::active_path::calculate_prototypes,
+            ::transport::transit::calculate_prototypes,
             ::land_use::zone_planning::calculate_prototypes,
             ::environment::vegetation::calculate_prototypes,
         ]
@@ -56,6 +57,7 @@ pub enum CBGestureIntent {
     Parking(::parking::ParkingIntent),
     ActivePath(::transport::active_path::ActivePathIntent),
     Roundabout(::transport::transport_planning::roundabout::RoundaboutIntent),
+    BusLine(::transport::transit::BusLineIntent),
 }
 
 impl GestureIntent for CBGestureIntent {}
@@ -98,6 +100,7 @@ pub enum CBPrototypeKind {
     Plant(PlantPrototype),
     Parking(::parking::ParkingPrototype),
     ActivePath(::transport::active_path::ActivePathPrototype),
+    BusLine(::transport::transit::BusLinePrototype),
 }
 
 impl PrototypeKind for CBPrototypeKind {
@@ -126,6 +129,7 @@ impl PrototypeKind for CBPrototypeKind {
             },
             // Physically reserved and persisted in native plan/prototypes; never spawn a car lane actor.
             CBPrototypeKind::ActivePath(ref path) => vec![::transport::active_mobility::ActiveGeometryID::spawn(::transport::active_mobility::ActiveGeometryData::Path(path.clone()),report_to,world).into()].into(),
+            CBPrototypeKind::BusLine(ref line) => vec![::transport::transit::BusLineID::spawn(line.clone(), report_to, world).into()].into(),
             CBPrototypeKind::Plant(ref plant_prototype) => {
                 plant_prototype.construct(prototype_id, report_to, world)
             }
@@ -141,6 +145,7 @@ impl PrototypeKind for CBPrototypeKind {
                 self_lot.morphable_from(other_lot)
             }
             (&CBPrototypeKind::Parking(ref a), &CBPrototypeKind::Parking(ref b)) => a.facility_key.is_some() && a.facility_key==b.facility_key,
+            (&CBPrototypeKind::BusLine(ref a), &CBPrototypeKind::BusLine(ref b)) => a.line == b.line,
             (&CBPrototypeKind::Plant(ref self_plant), &CBPrototypeKind::Plant(ref other_plant)) => {
                 self_plant.morphable_from(other_plant)
             }

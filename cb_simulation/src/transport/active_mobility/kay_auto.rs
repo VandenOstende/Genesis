@@ -255,27 +255,27 @@ impl ActiveMobilityID {
         world.send(swarm, MSG_ActiveMobility_spawn(id, ));
         id
     }
-
+    
     pub fn register_geometry(self, id: ActiveGeometryKey, data: ActiveGeometryData, world: &mut World) {
         world.send(self.as_raw(), MSG_ActiveMobility_register_geometry(id, data));
     }
-
+    
     pub fn remove_geometry(self, id: ActiveGeometryKey, world: &mut World) {
         world.send(self.as_raw(), MSG_ActiveMobility_remove_geometry(id));
     }
-
+    
     pub fn quote(self, source: ActiveAccess, destination: ActiveAccess, requester: ActiveQuoteRequesterID, world: &mut World) {
         world.send(self.as_raw(), MSG_ActiveMobility_quote(source, destination, requester));
     }
-
+    
     pub fn begin_trip(self, trip: TripID, owner: TripOwner, route: ActiveRoute, world: &mut World) {
         world.send(self.as_raw(), MSG_ActiveMobility_begin_trip(trip, owner, route));
     }
-
+    
     pub fn cancel_trip(self, trip: TripID, world: &mut World) {
         world.send(self.as_raw(), MSG_ActiveMobility_cancel_trip(trip));
     }
-
+    
     pub fn request_info(self, requester: ActiveMobilityUIID, world: &mut World) {
         world.send(self.as_raw(), MSG_ActiveMobility_request_info(requester));
     }
@@ -319,37 +319,37 @@ pub fn auto_setup(system: &mut ActorSystem) {
             ActiveMobility::spawn(id, world)
         }, false
     );
-
+    
     system.add_handler::<ActiveMobility, _, _>(
         |&MSG_ActiveMobility_register_geometry(id, ref data), instance, world| {
             instance.register_geometry(id, data, world); Fate::Live
         }, false
     );
-
+    
     system.add_handler::<ActiveMobility, _, _>(
         |&MSG_ActiveMobility_remove_geometry(id), instance, world| {
             instance.remove_geometry(id, world); Fate::Live
         }, false
     );
-
+    
     system.add_handler::<ActiveMobility, _, _>(
         |&MSG_ActiveMobility_quote(ref source, ref destination, requester), instance, world| {
             instance.quote(source, destination, requester, world); Fate::Live
         }, false
     );
-
+    
     system.add_handler::<ActiveMobility, _, _>(
         |&MSG_ActiveMobility_begin_trip(trip, owner, ref route), instance, world| {
             instance.begin_trip(trip, owner, route, world); Fate::Live
         }, false
     );
-
+    
     system.add_handler::<ActiveMobility, _, _>(
         |&MSG_ActiveMobility_cancel_trip(trip), instance, world| {
             instance.cancel_trip(trip, world); Fate::Live
         }, false
     );
-
+    
     system.add_handler::<ActiveMobility, _, _>(
         |&MSG_ActiveMobility_request_info(requester), instance, world| {
             instance.request_info(requester, world); Fate::Live

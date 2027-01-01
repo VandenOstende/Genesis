@@ -84,10 +84,22 @@ impl Obstacle {
 use super::pathfinding::trip::{TripID, TripResult, TripFate};
 use super::pathfinding::Link;
 
+/// Only buses have this: they stop at their destination and stay on the road.
+#[derive(Copy, Clone)]
+pub struct BusTag {
+    pub transit: ::transport::transit::TransitID,
+    pub stopped: bool,
+    pub color: u8,
+}
+
+/// Positions are those of a car; a bus sticks out this much further behind.
+pub const BUS_EXTRA_LENGTH: f32 = 5.5;
+
 #[derive(Copy, Clone)]
 pub struct LaneCar {
     pub trip: TripID,
     pub vehicle: Option<::parking_occupancy::VehicleID>,
+    pub bus: Option<BusTag>,
     pub as_obstacle: Obstacle,
     pub acceleration: f32,
     pub destination: pathfinding::PreciseLocation,
@@ -100,6 +112,36 @@ impl LaneCar {
             as_obstacle: self.as_obstacle.offset_by(delta),
             ..*self
         }
+    }
+}
+
+impl LaneCar {
+    fn extra_length(&self) -> f32 {
+        if self.bus.is_some() { BUS_EXTRA_LENGTH } else { 0.0 }
+    }
+
+    pub fn front(&self) -> f32 {
+        *self.position + 2.0
+    }
+
+    pub fn rear(&self) -> f32 {
+        *self.position - 2.0 - self.extra_length()
+    }
+
+    /// What a car behind this one has to keep its distance from.
+    fn rear_obstacle(&self) -> Obstacle {
+        self.as_obstacle.offset_by(-self.extra_length())
+    }
+
+    /// For cars on another lane, which can also be next to a bus.
+    fn outline(&self) -> impl Iterator<Item = Obstacle> {
+        let rear = if self.bus.is_some() { Some(self.rear_obstacle()) } else { None };
+        rear.into_iter().chain(Some(self.as_obstacle))
+    }
+
+    fn bus_is_at_its_stop(&self) -> bool {
+        self.bus.map_or(false, |bus| !bus.stopped) && self.next_hop_interaction.is_none()
+            && *self.position >= self.destination.offset - 1.5 && self.velocity < 0.3
     }
 }
 
@@ -227,7 +269,7 @@ impl LaneLike for Lane {
             car.trip.finish(TripResult{location_now:Some(self.id_as()),fate:TripFate::NoRoute},world);return;
         }
         if let Some(self_as_location) = self.pathfinding.location {
-            if car.destination.location == self_as_location
+            if car.bus.is_none() && car.destination.location == self_as_location
                 && *car.position >= car.destination.offset
             {
                 if car.vehicle.is_some() {
@@ -302,6 +344,49 @@ impl LaneLike for Lane {
 }
 
 impl Lane {
+    /// A new bus starts at its first stop, as soon as there is room.
+    pub fn start_bus(&mut self, bus: LaneCar, world: &mut World) {
+        let position = bus.as_obstacle.position;
+        if self.microtraffic.cars.iter().any(|car| (*car.position - *position).abs() < 15.0) {
+            bus.trip.finish(TripResult { location_now: None, fate: TripFate::ForceStopped }, world);
+            return;
+        }
+        let index = self.microtraffic.cars.iter().position(|car| car.as_obstacle.position > position)
+            .unwrap_or_else(|| self.microtraffic.cars.len());
+        self.microtraffic.cars.insert(index, bus);
+    }
+
+    fn hop_for_bus(&self, from: f32, to: pathfinding::PreciseLocation) -> Option<Option<StoredRoutingEntry>> {
+        if Some(to.location) == self.pathfinding.location && to.offset > from { return Some(None); }
+        let routes = &self.pathfinding.routes;
+        routes.get(to.location).or_else(|| routes.get(to.landmark_destination())).map(|route| Some(*route))
+    }
+
+    pub fn depart_bus(&mut self, trip: TripID, to: pathfinding::PreciseLocation, world: &mut World) {
+        let index = match self.microtraffic.cars.iter().position(|car| car.trip == trip) { Some(index) => index, None => return };
+        match self.hop_for_bus(*self.microtraffic.cars[index].position, to) {
+            Some(hop) => {
+                let car = &mut self.microtraffic.cars[index];
+                car.destination = to;
+                car.next_hop_interaction = hop.map(|route| route.outgoing_idx);
+                if let Some(ref mut bus) = car.bus { bus.stopped = false; }
+            }
+            None => {
+                self.microtraffic.cars.remove(index);
+                trip.finish(TripResult { location_now: Some(self.id_as()), fate: TripFate::NoRoute }, world);
+            }
+        }
+    }
+
+    pub fn measure_bus_leg(&self, from: f32, to: pathfinding::PreciseLocation, line: ::cb_planning::GestureID, stop: u16, revision: u32,
+        transit: ::transport::transit::TransitID, world: &mut World) {
+        let distance = self.hop_for_bus(from, to).map(|hop| match hop {
+            Some(route) => (route.distance - from).max(1.0),
+            None => to.offset - from,
+        });
+        transit.on_leg(line, stop, revision, distance, world);
+    }
+
     pub fn cancel_owned_trip(&mut self,trip:TripID,_world:&mut World){self.microtraffic.cars.retain(|c|c.trip!=trip);}
     pub fn on_signal_changed(&mut self, from: LaneID, new_green: bool, _: &mut World) {
         for interaction in self.connectivity.interactions.iter_mut() {
@@ -387,7 +472,7 @@ impl Temporal for Lane {
                     .microtraffic
                     .cars
                     .get(c + 1)
-                    .map_or(Obstacle::far_ahead(), |car| car.as_obstacle);
+                    .map_or(Obstacle::far_ahead(), |car| car.rear_obstacle());
                 let car = &mut self.microtraffic.cars[c];
                 let normal_max_velocity = car.max_velocity;
                 if on_roundabout {
@@ -412,6 +497,12 @@ impl Temporal for Lane {
                 };
 
                 car.acceleration = next_car_acceleration.min(next_obstacle_acceleration);
+                if car.bus.is_some() && car.next_hop_interaction.is_none() {
+                    // Comes to a stand just past the stop, see `intelligent_acceleration`.
+                    let stop = Obstacle::standing_at(car.destination.offset + 8.5);
+                    let braking = if *car.position < car.destination.offset + 0.4 { intelligent_acceleration(car, &stop, 1.0) } else { -3.0 };
+                    car.acceleration = car.acceleration.min(braking);
+                }
                 car.max_velocity = normal_max_velocity;
 
                 if let Some(next_hop_interaction) = car.next_hop_interaction {
@@ -435,6 +526,17 @@ impl Temporal for Lane {
         }
 
         for car in &mut self.microtraffic.cars {
+            if car.bus_is_at_its_stop() {
+                let trip = car.trip;
+                if let Some(ref mut bus) = car.bus {
+                    bus.stopped = true;
+                    bus.transit.bus_arrived(trip, current_instant, world);
+                }
+            }
+            if car.bus.map_or(false, |bus| bus.stopped) {
+                car.velocity = 0.0;
+                continue;
+            }
             *car.position += dt * car.velocity;
             car.velocity = (car.velocity + dt * car.acceleration)
                 .min(car.max_velocity)
@@ -458,7 +560,7 @@ impl Temporal for Lane {
 
         if let Some(self_as_location) = self.pathfinding.location {
             self.microtraffic.cars.retain(|car| {
-                if car.destination.location == self_as_location
+                if car.bus.is_none() && car.destination.location == self_as_location
                     && *car.position >= car.destination.offset
                 {
                     if car.vehicle.is_some(){car.trip.road_arrived(pathfinding::PreciseLocation{location:self_as_location,offset:*car.position},current_instant,world);}
@@ -662,7 +764,7 @@ impl Temporal for SwitchLane {
                         .cars
                         .iter()
                         .find(|other_car| *other_car.position > *car.position)
-                        .map(|other_car| &other_car.as_obstacle);
+                        .map(|other_car| other_car.rear_obstacle());
 
                     let maybe_next_left_obstacle =
                         if car.switch_position < 0.3 || car.switch_acceleration < 0.0 {
@@ -686,7 +788,7 @@ impl Temporal for SwitchLane {
 
                     let mut dangerous = false;
                     let next_obstacle_acceleration = *next_car
-                        .into_iter()
+                        .iter()
                         .chain(maybe_next_left_obstacle)
                         .chain(maybe_next_right_obstacle)
                         .chain(&[Obstacle::far_ahead()])
@@ -867,7 +969,8 @@ fn obstacles_for_interaction(
                 // Only cars past their give-way line have a place in the ring.
                 Some(
                     cars.filter(|car| *car.position >= start)
-                        .map(|car| car.as_obstacle.offset_by(-start + conflicting_start))
+                        .flat_map(|car| car.outline())
+                        .map(|car| car.offset_by(-start + conflicting_start))
                         .collect(),
                 )
             } else if on_roundabout {
@@ -876,7 +979,8 @@ fn obstacles_for_interaction(
                 let near = |car: &&LaneCar| *car.position + 2.0 * car.velocity > start;
                 let held = cars.clone().any(|car| near(&car));
                 Some(
-                    cars.map(|car| car.as_obstacle.offset_by(-end + conflicting_end))
+                    cars.flat_map(|car| car.outline())
+                        .map(|car| car.offset_by(-end + conflicting_end))
                         .filter(|car| *car.position > conflicting_start)
                         .chain(if held { Some(Obstacle::standing_at(conflicting_start)) } else { None })
                         .collect(),
@@ -885,12 +989,13 @@ fn obstacles_for_interaction(
                 Some(
                     cars.skip_while(|car: &&LaneCar| *car.position + 2.0 * car.velocity < start)
                         .take_while(|car: &&LaneCar| *car.position < end)
-                        .map(|car| car.as_obstacle.offset_by(-start + conflicting_start))
+                        .flat_map(|car| car.outline())
+                        .map(|car| car.offset_by(-start + conflicting_start))
                         .collect(),
                 )
             } else {
                 let in_overlap = |car: &LaneCar| {
-                    *car.position + 2.0 * car.velocity > start && *car.position - 2.0 < end
+                    *car.position + 2.0 * car.velocity > start && car.rear() < end
                 };
                 if cars.any(in_overlap) {
                     Some(
@@ -909,28 +1014,28 @@ fn obstacles_for_interaction(
         Interaction::Switch { start, end, .. } => Some(
             cars.skip_while(|car: &&LaneCar| *car.position + 2.0 * car.velocity < start)
                 .take_while(|car: &&LaneCar| *car.position < end)
-                .map(|car| car.as_obstacle)
+                .flat_map(|car| car.outline())
                 .collect(),
         ),
         Interaction::Previous {
             previous_length, ..
         } if on_roundabout => Some(
             // A give-way line can lie behind a car that already passed it.
-            cars.map(|car| &car.as_obstacle)
-                .chain(self_obstacles_iter.map(|&(ref obstacle, _id)| obstacle))
-                .filter(|car| *car.position >= -2.0)
-                .min_by_key(|car| car.position)
-                .map(|first_car| first_car.offset_by(previous_length))
+            cars.map(|car| (car.as_obstacle, car.extra_length()))
+                .chain(self_obstacles_iter.map(|&(obstacle, _id)| (obstacle, 0.0)))
+                .filter(|(car, _)| *car.position >= -2.0)
+                .min_by_key(|(car, _)| car.position)
+                .map(|(first_car, extra_length)| first_car.offset_by(previous_length - extra_length))
                 .into_iter()
                 .collect(),
         ),
         Interaction::Previous {
             previous_length, ..
         } => Some(
-            cars.map(|car| &car.as_obstacle)
-                .chain(self_obstacles_iter.map(|&(ref obstacle, _id)| obstacle))
-                .find(|car| *car.position >= -2.0)
-                .map(|first_car| first_car.offset_by(previous_length))
+            cars.map(|car| (car.as_obstacle, car.extra_length()))
+                .chain(self_obstacles_iter.map(|&(obstacle, _id)| (obstacle, 0.0)))
+                .find(|(car, _)| *car.position >= -2.0)
+                .map(|(first_car, extra_length)| first_car.offset_by(previous_length - extra_length))
                 .into_iter()
                 .collect(),
         ),

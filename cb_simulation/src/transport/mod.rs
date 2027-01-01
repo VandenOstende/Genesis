@@ -8,6 +8,7 @@ pub mod active_path;
 pub mod active_routing;
 pub mod active_mobility;
 pub mod trip_owner;
+pub mod transit;
 pub mod pathfinding;
 
 use kay::{ActorSystem, World};
@@ -20,9 +21,11 @@ pub fn setup(system: &mut ActorSystem) {
     self::pathfinding::setup(system);
     self::ui::setup(system);
     self::active_mobility::setup(system);
+    self::transit::setup(system);
 }
 
 pub fn spawn(world: &mut World, time: TimeID) {
     self::pathfinding::spawn(world, time);
     self::active_mobility::spawn(world);
+    self::transit::spawn(world);
 }

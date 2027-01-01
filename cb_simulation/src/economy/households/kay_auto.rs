@@ -101,8 +101,8 @@ impl HouseholdID {
         world.send(self.as_raw(), MSG_Household_choose_deal());
     }
     
-    pub fn start_trip(self, member: MemberIdx, instant: Instant, active_route: COption < :: transport :: active_routing :: ActiveRoute >, world: &mut World) {
-        world.send(self.as_raw(), MSG_Household_start_trip(member, instant, active_route));
+    pub fn start_trip(self, member: MemberIdx, instant: Instant, active_route: COption < :: transport :: active_routing :: ActiveRoute >, bus: COption < :: transport :: transit :: BusRide >, world: &mut World) {
+        world.send(self.as_raw(), MSG_Household_start_trip(member, instant, active_route, bus));
     }
     
     pub fn on_trip_created(self, trip: TripID, world: &mut World) {
@@ -274,8 +274,8 @@ impl HouseholdID {
         );
         
         system.add_handler::<Act, _, _>(
-            |&MSG_Household_start_trip(member, instant, ref active_route), instance, world| {
-                instance.start_trip(member, instant, active_route, world); Fate::Live
+            |&MSG_Household_start_trip(member, instant, ref active_route, ref bus), instance, world| {
+                instance.start_trip(member, instant, active_route, bus, world); Fate::Live
             }, false
         );
         
@@ -392,7 +392,7 @@ struct MSG_Household_update_results(pub Resource, pub ResultAspect);
 #[derive(Copy, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Household_choose_deal();
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
-struct MSG_Household_start_trip(pub MemberIdx, pub Instant, pub COption < :: transport :: active_routing :: ActiveRoute >);
+struct MSG_Household_start_trip(pub MemberIdx, pub Instant, pub COption < :: transport :: active_routing :: ActiveRoute >, pub COption < :: transport :: transit :: BusRide >);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_Household_on_trip_created(pub TripID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]

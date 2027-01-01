@@ -22,6 +22,8 @@ pub struct CarRenderInfo {
     pub elevation: f32,
     pub trip: TripID,
     pub vehicle: Option<::parking_occupancy::VehicleID>,
+    /// Colour number of the line, for buses only.
+    pub bus: Option<u8>,
 }
 
 /// Live state from an actual intersection connector. No separate display timer.
@@ -100,7 +102,7 @@ impl Lane {
                     direction: [direction.x, direction.y],
                     elevation: self.construction.grade.height_at(*car.position,self.construction.length),
                     trip: car.trip,
-                    vehicle: car.vehicle,
+                    vehicle: car.vehicle, bus: car.bus.map(|b| b.color),
                 })
             }
         }
@@ -243,7 +245,7 @@ impl SwitchLane {
                     direction: [rotated_direction.x, rotated_direction.y],
                     elevation: self.construction.grade.height_at(*car.position,self.construction.length),
                     trip: car.trip,
-                    vehicle: car.vehicle,
+                    vehicle: car.vehicle, bus: car.bus.map(|b| b.color),
                 })
             }
         }
@@ -259,6 +261,7 @@ impl SwitchLane {
 pub fn on_build(lane: &Lane, world: &mut World) {
     if lane.construction.grade.has_ground_frontage() && !lane.connectivity.on_intersection {
         ::parking_occupancy::ParkingDirectoryID::local_first(world).register_lane(lane.id,lane.construction.path.clone(),lane.pathfinding.location,world);
+        ::transport::transit::TransitID::local_first(world).register_lane(lane.id,lane.construction.path.clone(),lane.pathfinding.location,world);
     }
     TransportUIID::global_broadcast(world).on_lane_constructed(
         lane.id.as_raw(),
@@ -286,6 +289,7 @@ pub fn on_build_switch(lane: &SwitchLane, world: &mut World) {
 pub fn on_unbuild(lane: &Lane, world: &mut World) {
     if lane.construction.grade.has_ground_frontage() && !lane.connectivity.on_intersection {
         ::parking_occupancy::ParkingDirectoryID::local_first(world).remove_lane(lane.id,world);
+        ::transport::transit::TransitID::local_first(world).remove_lane(lane.id,world);
     }
     TransportUIID::global_broadcast(world).on_lane_destructed(
         lane.id.as_raw(),

@@ -65,3 +65,6 @@ mod broadcast_persistence_regression;
 
 #[cfg(test)]
 mod city_tests;
+
+#[cfg(test)]
+mod transit_tests;

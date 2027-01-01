@@ -52,7 +52,7 @@ impl EvaluationRequesterID {
     pub fn expect_n_results(self, resource: Resource, n: u32, world: &mut World) {
         world.send(self.as_raw(), MSG_EvaluationRequester_expect_n_results(resource, n));
     }
-
+    
     pub fn on_result(self, result: EvaluatedSearchResult, world: &mut World) {
         world.send(self.as_raw(), MSG_EvaluationRequester_on_result(result));
     }
@@ -70,7 +70,7 @@ impl EvaluationRequesterID {
                 instance.expect_n_results(resource, n, world); Fate::Live
             }, false
         );
-
+        
         system.add_handler::<Act, _, _>(
             |&MSG_EvaluationRequester_on_result(ref result), instance, world| {
                 instance.on_result(result, world); Fate::Live
@@ -138,15 +138,15 @@ impl MarketID {
         world.send(swarm, MSG_Market_spawn(id, ));
         id
     }
-
+    
     pub fn search(self, instant: Instant, location: RoughLocationID, resource: Resource, allow_active: bool, requester: EvaluationRequesterID, world: &mut World) {
         world.send(self.as_raw(), MSG_Market_search(instant, location, resource, allow_active, requester));
     }
-
+    
     pub fn register(self, resource: Resource, offer: OfferID, world: &mut World) {
         world.send(self.as_raw(), MSG_Market_register(resource, offer));
     }
-
+    
     pub fn withdraw(self, resource: Resource, offer: OfferID, world: &mut World) {
         world.send(self.as_raw(), MSG_Market_withdraw(resource, offer));
     }
@@ -216,7 +216,7 @@ impl TripCostEstimatorID {
         world.send(swarm, MSG_TripCostEstimator_spawn(id, requester, rough_source, rough_destination, base_result, instant, allow_active));
         id
     }
-
+    
     pub fn done(self, world: &mut World) {
         world.send(self.as_raw(), MSG_TripCostEstimator_done());
     }
@@ -251,29 +251,35 @@ impl Into<DistanceRequesterID> for TripCostEstimatorID {
     }
 }
 
+impl Into<BusQuoteRequesterID> for TripCostEstimatorID {
+    fn into(self) -> BusQuoteRequesterID {
+        BusQuoteRequesterID::from_raw(self.as_raw())
+    }
+}
+
 #[allow(unused_variables)]
 #[allow(unused_mut)]
 pub fn auto_setup(system: &mut ActorSystem) {
     EvaluationRequesterID::register_trait(system);
-
+    
     system.add_spawner::<Market, _, _>(
         |&MSG_Market_spawn(id, ), world| {
             Market::spawn(id, world)
         }, false
     );
-
+    
     system.add_handler::<Market, _, _>(
         |&MSG_Market_search(instant, location, resource, allow_active, requester), instance, world| {
             instance.search(instant, location, resource, allow_active, requester, world); Fate::Live
         }, false
     );
-
+    
     system.add_handler::<Market, _, _>(
         |&MSG_Market_register(resource, offer), instance, world| {
             instance.register(resource, offer, world); Fate::Live
         }, false
     );
-
+    
     system.add_handler::<Market, _, _>(
         |&MSG_Market_withdraw(resource, offer), instance, world| {
             instance.withdraw(resource, offer, world); Fate::Live
@@ -283,12 +289,13 @@ pub fn auto_setup(system: &mut ActorSystem) {
     ActiveQuoteRequesterID::register_implementor::<TripCostEstimator>(system);
     LocationRequesterID::register_implementor::<TripCostEstimator>(system);
     DistanceRequesterID::register_implementor::<TripCostEstimator>(system);
+    BusQuoteRequesterID::register_implementor::<TripCostEstimator>(system);
     system.add_spawner::<TripCostEstimator, _, _>(
         |&MSG_TripCostEstimator_spawn(id, requester, rough_source, rough_destination, ref base_result, instant, allow_active), world| {
             TripCostEstimator::spawn(id, requester, rough_source, rough_destination, base_result, instant, allow_active, world)
         }, false
     );
-
+    
     system.add_handler::<TripCostEstimator, _, _>(
         |&MSG_TripCostEstimator_done(), instance, world| {
             instance.done(world)
