@@ -1,3 +1,4 @@
+import { nearPlane } from '../transport_browser/trafficScale';
 import { vec2, vec3, mat4, vec4 } from 'gl-matrix';
 import Mousetrap from 'mousetrap';
 import update from 'immutability-helper';
@@ -329,7 +330,7 @@ export function Camera(props) {
     const eye = vec3.add(vec3.create(), target, eye3DRelative);
 
     const view = mat4.lookAt(mat4.create(), eye, target, [0, 0, 1]);
-    const perspective = mat4.perspective(mat4.create(), props.state.settings.camera.verticalFov * Math.PI, width / height, 0.1, 50000);
+    const perspective = mat4.perspective(mat4.create(), props.state.settings.camera.verticalFov * Math.PI, width / height, nearPlane(distance), 50000);
 
     const inverseView = mat4.invert(mat4.create(), view);
     const inversePerspective = mat4.invert(mat4.create(), perspective);

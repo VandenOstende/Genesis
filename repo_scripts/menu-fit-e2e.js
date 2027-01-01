@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {chromium}=require(process.env.GENESIS_PLAYWRIGHT_PATH||'playwright-core');
 const {config,createManager}=require('./city-manager/manager');
 const root=path.resolve(__dirname,'..'),fixture=fs.mkdtempSync(path.join(root,'target','menu-fit-e2e-'));
-const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.57',GENESIS_MANAGER_PORT:'12847',GENESIS_GAME_PORT:'12846',GENESIS_MANAGED_SAVES:path.join(fixture,'cities'),GENESIS_SAVE_SCHEMA:'genesis-save-schema-12-mobility-grade-separated',GENESIS_RUNTIME:process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target','manager-runtime-v12-genesis-alpha-2-roadfix')});
+const cfg=config({...process.env,GENESIS_MANAGER_HOST:'127.0.0.57',GENESIS_MANAGER_PORT:'12847',GENESIS_GAME_PORT:'12846',GENESIS_MANAGED_SAVES:path.join(fixture,'cities'),GENESIS_SAVE_SCHEMA:'genesis-save-schema-12-mobility-grade-separated',GENESIS_RUNTIME:process.env.GENESIS_TEST_MANAGER_RUNTIME||path.join(root,'target','manager-runtime-v12-genesis-alpha-2-visfix')});
 const categories=[['graphics',7],['controls',16],['gameplay',2]];
 const sizes=[[1920,1080],[1500,900],[1280,720],[1024,600],[800,720],[600,700],[379,1079],[640,480],[420,520],[360,440]];
 (async()=>{

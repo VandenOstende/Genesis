@@ -525,16 +525,17 @@ impl Connection {
 
         websocket.set_binary_type(SocketBinaryType::ArrayBuffer);
         websocket.add_event_listener(move |event: SocketMessageEvent| {
+            let typed_array: TypedArray<u8> = event.data().into_array_buffer().unwrap().into();
+            let packet = typed_array.to_vec();
             let mut got_machine_id = got_machine_id_for_listener.borrow_mut();
-            if *got_machine_id {
-                in_queue_for_listener.borrow_mut().push_back({
-                    let typed_array: TypedArray<u8> =
-                        event.data().into_array_buffer().unwrap().into();
-                    typed_array.to_vec()
-                })
-            } else {
-                // ignore first packet
-                *got_machine_id = true;
+            let is_machine_id = !*got_machine_id && packet.len() == 1;
+            *got_machine_id = true;
+            // Only skip an actual machine ID announcement (a single byte). A
+            // server with a smaller ID never sends one: its first packet is
+            // already a regular batch and can contain the replies to all
+            // requests made at startup, which are never asked for again.
+            if !is_machine_id {
+                in_queue_for_listener.borrow_mut().push_back(packet);
             }
         });
 

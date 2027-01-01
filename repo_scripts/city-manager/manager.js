@@ -37,7 +37,7 @@ function config(env=process.env) {
     if(env.GENESIS_COMPAT_RUNTIME8) runtimes['genesis-save-schema-8-direct-construction']=path.resolve(env.GENESIS_COMPAT_RUNTIME8);
     if(env.GENESIS_COMPAT_RUNTIME10) runtimes['genesis-save-schema-10-parking-active-paths-queuefix']=path.resolve(env.GENESIS_COMPAT_RUNTIME10);
     if(env.GENESIS_COMPAT_RUNTIME11) runtimes['genesis-save-schema-11-mobility-guarded']=path.resolve(env.GENESIS_COMPAT_RUNTIME11);
-    return {runtimes,repository:repoName(env.GENESIS_GITHUB_REPOSITORY||DEFAULT_REPOSITORY),host,port,gamePort,gameUrl:`http://${host}:${gamePort}/`,origin:`http://${host}:${port}`,schema,runtime:path.resolve(env.GENESIS_RUNTIME||path.join(project,'target','manager-runtime-v12-genesis-alpha-2-roadfix')),saveRoot:path.resolve(env.GENESIS_MANAGED_SAVES||path.join(userDataRoot(),'Saves'))};
+    return {runtimes,repository:repoName(env.GENESIS_GITHUB_REPOSITORY||DEFAULT_REPOSITORY),host,port,gamePort,gameUrl:`http://${host}:${gamePort}/`,origin:`http://${host}:${port}`,schema,runtime:path.resolve(env.GENESIS_RUNTIME||path.join(project,'target','manager-runtime-v12-genesis-alpha-2-visfix')),saveRoot:path.resolve(env.GENESIS_MANAGED_SAVES||path.join(userDataRoot(),'Saves'))};
 }
 function releaseVersion(runtime){
     try{

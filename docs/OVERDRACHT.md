@@ -10,7 +10,7 @@ Het speelbare uitgangspunt is **Genesis v0.1.0-alpha.2** in de Windows-app. De o
 | Lokale checkout | `Documents\GitHub\Genesis`, branch `main` |
 | Oorspronkelijke basis | `817de551d2bc96c90d0b7c74af4872454f42b44c`, 1.140 commits inclusief deze basis |
 | Ingang voor spelers | `Start-Genesis-Latest.cmd`, lokaal gebouwd met `target/genesis-desktop-app/Genesis.exe` |
-| Speelbare runtime | `target/manager-runtime-v12-genesis-alpha-2-roadfix` met `genesis-save-schema-12-mobility-grade-separated` |
+| Speelbare runtime | `target/manager-runtime-v12-genesis-alpha-2-visfix` met `genesis-save-schema-12-mobility-grade-separated` |
 | Geïsoleerde experimenten | [P5-bronpatch](experiments/p5-roundabout.patch) en [technisch testverslag](ROUNDABOUT-INTEGRATION.md) |
 | Lokale kandidaat | `target/roundabout-runtime-candidate` met `genesis-save-schema-13-roundabout-clock-demand-candidate` |
 | Overige ontwikkeling | [Roadmap](../ROADMAP.md), [buildinstructies](../RUST-MIGRATION.md), [desktophost](../repo_scripts/desktop-shell/README.md) |
