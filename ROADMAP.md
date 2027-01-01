@@ -40,7 +40,8 @@ See [the handover](docs/OVERDRACHT.md) for the latest P5 market and parking expe
 - [x] Bridges and tunnels as actual grade-separated routes: isolated and final integrated schema12 passed direct UI, real bidirectional journeys, false cross-level refusal, exact save/reload and selective demolition. Seam bindings follow exact adjacent lane identities. 50 native tests and final local save/geometry/queue regression passed. Latest has the new profiles.
 - [x] Isolated real population acceptance: naturally generated household car crosses bridge, occupies real bay, reopens with exact identity, releases bay during native return journey, traverses actual +6 m plateau, parks on opposite side and resumes after a third clean reopen. Conflicting parking/paths refused. Final schema12 deployed locally; straight fixed profiles only.
 - [ ] Extend intersection designs and road types where actual geometry, access and routing can be verified (including larger multi-lane junctions and roundabouts).
-- [ ] Real public transportation only after appropriate native route and member travel behavior is implemented.
+- [ ] Real public transportation, first step: bus lines with player-placed stops, real buses in ordinary traffic and residents who take the bus when it is faster. Implemented on its own branch with city tests; planned for after Alpha 3. See [Public transport](PUBLIC-TRANSPORT.md).
+- [ ] Public transportation, later steps: crossing the road to a stop, transfers between lines, depots and timetables, bus lanes, then trams and rail.
 
 - [x] After save-and-continue, verified readiness polling repeats the exact authenticated request without duplicate preparation. Actual two-city save/quit and prior healthy schema11 compatibility tests passed. No migrations.
 
