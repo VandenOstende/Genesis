@@ -109,7 +109,7 @@ async function run(){
   await page.locator('#zoning').click();await readyTool(page);
   const zone=await draw(page,[[850,250],[1150,250],[1150,400],[850,400]],'Zone');await readyTool(page);
   console.log('Direct zone committed',zone);await page.screenshot({path:path.join(fixture,'direct-zones.png')});
-  await page.locator('#bulldozer').click();await page.locator('#bulldoze-road').waitFor({state:'visible'});
+  await page.locator('#bulldozer').click();await page.locator('#bulldoze-road').click();
   await page.mouse.move(465,240);
   await page.waitForFunction(()=>document.querySelector('.cb-bulldozer-status')?.textContent.includes('Click the outlined road'),null,{timeout:15000});
   await page.screenshot({path:path.join(fixture,'direct-bulldoze-hover.png')});

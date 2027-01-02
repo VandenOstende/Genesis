@@ -283,6 +283,12 @@ impl Lane {
         world: &mut World,
     ) {
         if !self.construction.grade.can_share_level(other_grade) { return; }
+        if pass_each_other(&self.construction.path, other_path) {
+            if reply_needed {
+                other_id.connect_overlaps(self.id, self.construction.path.clone(), self.construction.grade, false, world);
+            }
+            return;
+        }
         let &(ref lane_band, ref lane_outline) = {
             let band = Band::new(self.construction.path.clone(), 4.5);
             let outline = band.outline();
@@ -339,21 +345,25 @@ impl Lane {
                 let other_exit_distance =
                     other_band.outline_distance_to_path_distance(exit_intersection.along_b);
 
-                let can_weave = other_path
+                // Where a road goes on with fewer lanes, one lane at a time may
+                // merge; cars next to each other would end up in one place.
+                let lane_ends = !self.signal_controlled
+                    && (other_path.end() - self.construction.path.end()).norm() < 0.1;
+                let can_weave = !lane_ends && (other_path
                     .direction_along(other_entry_distance)
                     .rough_eq_by(self.construction.path.direction_along(entry_distance), 0.1)
                     || other_path
                         .direction_along(other_exit_distance)
-                        .rough_eq_by(self.construction.path.direction_along(exit_distance), 0.1);
+                        .rough_eq_by(self.construction.path.direction_along(exit_distance), 0.1));
 
                 self.connectivity
                     .interactions
                     .push(Interaction::Conflicting {
                         conflicting: other_id,
-                        start: entry_distance,
-                        conflicting_start: other_entry_distance.min(other_exit_distance),
-                        end: exit_distance,
-                        conflicting_end: other_exit_distance.max(other_entry_distance),
+                        start: if lane_ends { 0.0 } else { entry_distance },
+                        conflicting_start: if lane_ends { 0.0 } else { other_entry_distance.min(other_exit_distance) },
+                        end: if lane_ends { self.construction.length } else { exit_distance },
+                        conflicting_end: if lane_ends { other_path.length() } else { other_exit_distance.max(other_entry_distance) },
                         can_weave,
                     });
             } else {
@@ -384,6 +394,19 @@ impl Lane {
 }
 
 use transport::pathfinding::trip::{TripResult, TripFate};
+
+/// Oncoming traffic that stays in its own lane. Without this, two short road
+/// pieces can wait for each other's oncoming cars forever.
+fn pass_each_other(a: &LinePath, b: &LinePath) -> bool {
+    const CLEAR: f32 = 3.2;
+    let steps = |path: &LinePath| {
+        let count = path.length().ceil().max(1.0) as usize;
+        let step = path.length() / count as f32;
+        (0..count + 1).map(|i| (path.along(i as f32 * step), path.direction_along(i as f32 * step))).collect::<Vec<_>>()
+    };
+    let (a, b) = (steps(a), steps(b));
+    a.iter().all(|from| b.iter().all(|to| from.1.dot(&to.1) < -0.7 && (from.0 - to.0).norm() > CLEAR))
+}
 
 impl Lane {
     pub fn disconnect(&mut self, other_id: LaneID, world: &mut World) {

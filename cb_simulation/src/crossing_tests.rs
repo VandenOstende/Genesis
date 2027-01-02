@@ -292,7 +292,7 @@ fn buses_wait_for_people() {
         gestures.push((GestureID::new(), Gesture::new(CBGestureIntent::BusLine(::transport::transit::BusLineIntent { stops: stops.into(), buses: 10 }))));
         let mut city = City::new(gestures, 32);
         let (passed, waited) = (RefCell::new(HashSet::new()), RefCell::new(HashSet::new()));
-        let r = observe(&mut city, 2 * DAY, 1, |_, seen| {
+        let r = observe(&mut city, 5 * DAY, 1, |_, seen| {
             for c in &seen.crossings {
                 let people = seen.walkers.iter().any(|w| w.1 == Some(c.id));
                 for l in c.lanes.iter() {

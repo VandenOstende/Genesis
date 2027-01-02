@@ -6,7 +6,7 @@ Last reviewed: 2027-01-01. Playable roundabouts are part of Genesis v0.1.0-alpha
 
 A roundabout is an ordinary native junction area whose connecting lanes form a one-way ring. Cars use the normal lane actors, routing and car following. There is no coordinator, reservation or separate transfer protocol.
 
-- **Intent.** The player places `CBGestureIntent::Roundabout` with a centre and a radius. The radius is the driving line of the ring and is limited to 16-40 m. The roads are cut off 9 m outside it.
+- **Intent.** The player places `CBGestureIntent::Roundabout` with a centre and a radius. The radius is the driving line of the ring and is limited to 8-40 m. The roads are cut off 9 m outside it, and closer to rings below 16 m (7 m at the smallest). Cars drive slower on those small rings.
 - **Ring.** `roundabout::connecting_lanes` gives every incoming road lane an entry curve and every outgoing road lane an exit curve, joined by ring segments. Traffic runs counter-clockwise. The junction has no traffic signals.
 - **Fallback.** If the roads do not allow a ring, the planner builds an ordinary junction at the same place. Reasons include a road that does not point towards the centre, roads that are too close together for the size, or another junction that is too close. A later road change can cause this too, so existing traffic always keeps a usable junction.
 - **Changes.** Adding or removing a road rebuilds the ring. Unrelated roads leave it alone.
@@ -27,11 +27,11 @@ Lanes leaving a roundabout seed their own routing landmark, because their single
 
 ## Building tool
 
-`RoundaboutTool.tsx` offers four sizes: Small (18 m), Medium (24 m), Large (32 m) and Extra large (40 m).
+`RoundaboutTool.tsx` has no fixed sizes: the player places the centre and sets the size with the mouse.
 
 1. The pointer snaps to a crossing or road end within 20 m, otherwise to the nearest road.
-2. A click places a preview. Shape and validity come from the simulation's own planner through `roundabout_site::check`, which also gives the reason when a place is refused, such as a building or parking lot in the way.
-3. **Build** confirms and **Cancel** discards the preview. **Undo** removes the last roundabout, or restores one that was just demolished.
+2. The first click places the centre. The ring then follows the mouse, in whole metres from the smallest radius that fits (at least 8 m, so 16 m across) up to 40 m. Shape and validity come from the simulation's own planner through `roundabout_site::check`, which also gives the reason when a place is refused, such as a building or parking lot in the way.
+3. The next click builds it. Pressing, pulling and letting go in one movement works as well. A size that does not fit turns red and is not built; a click well outside it places the centre there instead. **Cancel** discards the preview. **Undo** removes the last roundabout, or restores one that was just demolished.
 4. The bulldozer has a Roundabouts category. After removal the roads meet in an ordinary junction again.
 
 A road drawn onto a roundabout snaps to its centre so that it can join. A new or edited road that would break an existing roundabout is refused with the reason.
@@ -55,7 +55,7 @@ The launchers keep opening schema-12 cities in the Alpha 2 runtime through `GENE
 | `cb_simulation/src/transport/transport_planning/roundabout_tests.rs` | Ring shapes with three to five arms and with two lanes per direction; fallback to an ordinary junction; light and heavy traffic; three uneven and six arms; speed 32; a blocked exit; save and reopen with cars on the ring |
 | `cb_simulation/src/transport/transport_planning/roundabout_site.rs` | Valid and refused places, later roads and snapping |
 | `cb_simulation/src/city_tests.rs` | Whole towns around a roundabout: purchases that start by themselves at speeds 1, 4 and 32, opening hours, parking, and demolition and rebuilding under traffic |
-| `repo_scripts/roundabout-tool.test.js` | Sizes, undo, road snapping, the bulldozer category and refusal messages |
+| `repo_scripts/roundabout-tool.test.js` | Size from the mouse, undo, road snapping, the bulldozer category and refusal messages |
 
 The roundabout traffic tests check after every simulated frame that car bodies do not touch. They also check that every arm gets a turn.
 

@@ -31,8 +31,8 @@ function LaneDiagram({ forward, backward, surface }: { forward: number, backward
     </svg>;
 }
 
-export function RoadPresetCatalog({ intent, drawing, onSelect, onSurface, onVertical, cutaway, onCutaway, roadEdit, onEdit }: {
-    intent: any, drawing: boolean, onSelect: (id: string) => void, onSurface: (surface: string) => void, onVertical: (profile:string)=>void, cutaway:boolean,onCutaway:(value:boolean)=>void, roadEdit: boolean, onEdit: (value: boolean) => void
+export function RoadPresetCatalog({ intent, drawing, onSelect, onSurface, onVertical, cutaway, onCutaway, roadEdit, onEdit, pieces, onPieces }: {
+    intent: any, drawing: boolean, onSelect: (id: string) => void, onSurface: (surface: string) => void, onVertical: (profile:string)=>void, cutaway:boolean,onCutaway:(value:boolean)=>void, roadEdit: boolean, onEdit: (value: boolean) => void, pieces: boolean, onPieces: () => void
 }) {
     const config = intent && intent.Road && intent.Road.lane_config;
     const surface = selectedSurface(intent);
@@ -44,13 +44,14 @@ export function RoadPresetCatalog({ intent, drawing, onSelect, onSurface, onVert
                 <strong>ROAD CATALOG</strong><span>{surface} &middot; {vertical}</span>
             </div>
             <span className="cb-road-catalog-hint" aria-live="polite">
-                {drawing ? 'Double-click to finish this road.' : roadEdit ? 'Click the centreline to edit; invalid grades are rejected.' : vertical==='Ground'?'Draw a new road. Endpoints snap to surface streets.':'Draw at least 250 m, straight or with gentle bends. Ramps rise 6%.'}
+                {drawing ? 'Double-click to finish this road.' : pieces ? 'Choose a road type, then click the pieces that should get it.' : roadEdit ? 'Click the centreline to edit; invalid grades are rejected.' : vertical==='Ground'?'Draw a new road. Endpoints snap to surface streets.':'Draw at least 250 m, straight or with gentle bends. Ramps rise 6%.'}
             </span>
         </div>
         <div className="cb-road-tools" role="group" aria-label="Road tools">
-            <button type="button" id="road-mode-draw" aria-pressed={!roadEdit} disabled={drawing} onClick={() => onEdit(false)}>Draw</button>
-            <button type="button" id="road-mode-edit" aria-pressed={roadEdit} disabled={drawing} onClick={() => onEdit(true)}>Edit</button>
-            <span className="cb-road-catalog-hint">{roadEdit ? "Split tool: work in progress" : vertical==="Ground"?"Surface snapping on":"Structure snapping off"}</span>
+            <button type="button" id="road-mode-draw" aria-pressed={!roadEdit&&!pieces} disabled={drawing} onClick={() => onEdit(false)}>Draw</button>
+            {typeof (window.cbRustBrowser as any).road_pieces==='function' && <button type="button" id="road-mode-pieces" aria-pressed={pieces} disabled={drawing} onClick={onPieces}>Change pieces</button>}
+            <button type="button" id="road-mode-edit" aria-pressed={roadEdit} disabled={drawing} onClick={() => onEdit(true)}>Edit shape</button>
+            <span className="cb-road-catalog-hint">{pieces ? "Widen or narrow from node to node" : roadEdit ? "Drag points to move a road" : vertical==="Ground"?"Surface snapping on":"Structure snapping off"}</span>
         </div>
         <div className="cb-road-surfaces" role="group" aria-label="Road surface">
             {ROAD_SURFACES.map(material => <button key={material.id} type="button"
@@ -62,7 +63,7 @@ export function RoadPresetCatalog({ intent, drawing, onSelect, onSurface, onVert
             </button>)}
             <span className="cb-road-catalog-hint">Visual surface only; traffic uses existing lane rules.</span>
         </div>
-        {typeof window.cbRustBrowser.new_road_intent_with_profile==='function' && <div className="cb-road-surfaces" role="group" aria-label="Road elevation">
+        {!pieces && typeof window.cbRustBrowser.new_road_intent_with_profile==='function' && <div className="cb-road-surfaces" role="group" aria-label="Road elevation">
             {["Ground","Bridge","Tunnel"].map(p=><button type="button" key={p}
                 id={"road-profile-"+p.toLowerCase()} disabled={drawing}
                 aria-pressed={vertical===p} onClick={()=>onVertical(p)}>

@@ -9,7 +9,7 @@ export class DirectTransaction {
     message(status) { if (this.status!==status) { this.status=status; this.changed(status); } }
     open() {
         if(this.phase!=='idle'||this.saving) return;
-        this.id=this.makeId(); this.expected=0; this.target=null;
+        this.id=this.makeId(); this.expected=0; this.target=null; this.checked=false;
         this.phase='opening'; this.message('Preparing construction tool...');
         this.api.start_new_project(this.id);
     }
@@ -33,7 +33,7 @@ export class DirectTransaction {
             this.phase='ready'; this.select(this.id); this.message('Ready to build.');
         } else if(this.phase==='finishing' && project && project.undoable_history.length>=this.expected) {
             const gesture=project.undoable_history.slice().reverse().map(step=>step.gestures[this.target]).find(Boolean);
-            if(!gesture || !this.valid(gesture.intent)) {
+            if(!gesture || (!this.checked && !this.valid(gesture.intent))) {
                 const reason=this.reason; this.phase='ready'; this.abandon(); this.message(reason?'Invalid: '+reason:'Invalid geometry. Drawing not constructed.');
                 return;
             }
@@ -112,6 +112,17 @@ export class DirectTransaction {
         if(commit){this.expected++;this.target=id;}
         if(finish)this.finish(projectId,id);
         return true;
+    }
+    // Several gestures that the simulation already checked together.
+    apply(projectId,changes) {
+        if(!this.ready(projectId)||this.target||!changes.length)return false;
+        for(const [id,intent] of changes) {
+            if(this.master?.[id])this.api.set_intent(projectId,id,intent,true);
+            else this.api.start_new_gesture(projectId,id,intent);
+        }
+        this.expected+=changes.length; this.target=changes[changes.length-1][0]; this.checked=true;
+        this.phase='finishing'; this.message('Finishing construction...');
+        this.observe(this.projects); return true;
     }
     finish(projectId,id) {
         if(this.saving || this.phase!=='ready' || this.id!==projectId || !id || this.target!==id || this.expected<1)return false;

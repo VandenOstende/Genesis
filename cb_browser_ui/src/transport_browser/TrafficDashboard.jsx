@@ -3,6 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ToToolPortal,ToWindowPortal} from '../genesis';
 import {Toolbar} from '../toolbar';
 import {rendererMetrics,parkingSnapshotForRequest,canRequestParking,isParkingStale,PARKING_TIMEOUT_MS,PARKING_AUTO_INTERVAL_MS} from './trafficMetrics';
+import {busSummary} from '../planning_browser/busLines';
 
 // A nonzero request space separate from the renderer's native automatic
 // request_id=0. Only this read-only export is used; no debug route creation.
@@ -46,6 +47,7 @@ function TrafficReadout({state,onClose}){
         const interval=setInterval(tick,500);
         return()=>{alive=false;controls.current=null;clearInterval(interval);};
     },[]);
+    const buses=busSummary(state.transport.rendering.transit);
     const parkingLabel=status.failed?(status.receivedAt===null?'Parking data unavailable':'Refresh unavailable · last snapshot retained'):status.receivedAt===null?(status.pending?'Requesting native snapshot…':'Waiting for native snapshot'):
         status.stale?'Last snapshot · stale':`Native snapshot · ${new Date(status.receivedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
     return <aside id="traffic-overview" className="window cb-traffic-panel" aria-label="Traffic overview">
@@ -56,6 +58,10 @@ function TrafficReadout({state,onClose}){
             <Metric label="Walking" value={feed.walking} detail="Active members"/>
             <Metric label="Cycling" value={feed.cycling} detail="Active members"/>
         </div><p className="cb-traffic-fine">Vehicle render instances may briefly overlap during transfers. This does not measure speed or total trips.</p></section>
+        <section aria-label="Buses" className="cb-traffic-section" data-testid="traffic-buses"><h3>Buses</h3>
+            {buses.lines===0?<p className="cb-traffic-fine">No bus lines yet. Draw one with Buses in the toolbar.</p>:<div className="cb-traffic-grid"><Metric label="On the road" value={buses.buses} detail={`of ${buses.wanted}, day and night`}/><Metric label="On board" value={buses.riding}/><Metric label="Waiting" value={buses.waiting}/></div>}
+            {buses.stopped.map(l=><p className="cb-traffic-fine cb-traffic-stale" key={l.line}>{l.text}</p>)}
+        </section>
         <section aria-label="Parking occupancy" className="cb-traffic-section"><div className="cb-traffic-section-heading"><h3>Parking</h3><button type="button" className="cb-traffic-refresh" onClick={()=>controls.current?.()} disabled={!status.allowed||status.pending} title="Read native parking snapshot (at most once every 5 seconds)">Refresh</button></div>
             <div className="cb-traffic-grid"><Metric label="Occupied" value={parking?.occupied}/><Metric label="Reserved" value={parking?.reserved}/><Metric label="Free" value={parking?.free}/></div>
             <div className="cb-traffic-parking-details"><span><b>{number(parking?.sites)}</b> sites</span><span><b>{number(parking?.accessible)}</b> access records</span></div>

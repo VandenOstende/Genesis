@@ -5,7 +5,7 @@ use cb_time::{actors::TimeID, units::{Instant, TimeOfDay}};
 use descartes::{Area, Closedness, EditArcLinePath, ResolutionStrategy, ClosedLinePath, Corner, LinePath, P2, V2, WithUniqueOrthogonal};
 use economy::households::{DecisionState, Household, HouseholdCore, HouseholdID, OfferID};
 use economy::market::Market;
-use economy::households::household_kinds::{bakery::Bakery, family::Family, grocery_shop::GroceryShop, mill::Mill, cow_farm::CowFarm};
+use economy::households::household_kinds::{bakery::Bakery, family::Family, grocery_shop::GroceryShop, mill::Mill, cow_farm::CowFarm, grain_farm::GrainFarm, vegetable_farm::VegetableFarm, neighboring_town_trade::NeighboringTownTrade};
 use economy::households::tasks::TaskState;
 use economy::resources::Resource;
 use kay::{Actor, ActorSystem, Fate, Networking, Tuning, TypedID};
@@ -106,6 +106,8 @@ pub struct Seen {
     /// Cars on lanes that stop for a crossing.
     pub traffic: Vec<(LaneLikeID, Vec<(TripID, Extent)>)>,
     pub held: usize,
+    /// Cars that stand still in front of a junction.
+    pub queued: usize,
     pub routes: Vec<(::transport::trip_owner::TripOwner, ::transport::active_routing::ActiveRoute)>,
     /// Ordinary lanes with their two ends.
     pub roads: Vec<(RoughLocationID, P2, P2)>,
@@ -117,6 +119,8 @@ pub struct Seen {
     /// Buses on lanes, and the smallest space behind one.
     pub buses: Vec<TripID>,
     pub behind_bus: Option<f32>,
+    /// Every lane with cars in words, only with GENESIS_LANE_NOTES.
+    pub notes: Vec<String>,
 }
 
 impl Seen {
@@ -153,7 +157,7 @@ impl City {
                 Fate::Live
             }, false);
         })* } }
-        household!(Family GroceryShop Bakery Mill CowFarm);
+        household!(Family GroceryShop Bakery Mill CowFarm GrainFarm VegetableFarm NeighboringTownTrade);
         let out = seen.clone();
         sys.add_handler::<Building, Look, _>(move |_, b, _| {
             out.borrow_mut().buildings.push(SeenBuilding { id: b.id_as(), style: b.test_style(), connected: b.location.is_some() });
@@ -166,9 +170,20 @@ impl City {
         let out = seen.clone();
         sys.add_handler::<Lane, Look, _>(move |_, l, _| { 
             let mut seen = out.borrow_mut();
+            if !l.microtraffic.cars.is_empty() && std::env::var_os("GENESIS_LANE_NOTES").is_some() {
+                let (a, b) = (l.construction.path.start(), l.construction.path.end());
+                seen.notes.push(format!("LANE {:?} junction {} ({:.0} {:.0})-({:.0} {:.0}) length {:.1} green {} unbuilding {:?} holds {} cars {:?} obstacles {:?}", l.id.as_raw(), l.connectivity.on_intersection, a.x, a.y, b.x, b.y,
+                    l.construction.length, l.microtraffic.green, l.construction.unbuilding_for.is_some(), l.microtraffic.holds.len(),
+                    l.microtraffic.cars.iter().map(|c| format!("{:.1} v{:.1} a{:.1}{} {}", *c.position, c.velocity, c.acceleration, if c.bus.is_some() { " bus" } else { "" },
+                        c.next_hop_interaction.map_or("here".into(), |i| match l.connectivity.interactions[i as usize] {
+                            ::transport::lane::connectivity::Interaction::Next { next, green } => format!("next {:?} {}", next.as_raw(), green),
+                            ::transport::lane::connectivity::Interaction::Switch { via, start, end, .. } => format!("switch {:?} {:.0}-{:.0}", via.as_raw(), start, end), _ => "?".into() }))).collect::<Vec<_>>(),
+                    l.microtraffic.obstacles.iter().map(|(o, from)| format!("{:.1} v{:.1} {:?}", *o.position, o.velocity, from.as_raw())).collect::<Vec<_>>()));
+            }
             seen.lanes.push(l.id_as());
             seen.landmarks.extend(l.pathfinding.location.map(|location| location.landmark));
             seen.cars += l.microtraffic.cars.len();
+            if !l.connectivity.on_intersection { seen.queued += l.microtraffic.cars.iter().filter(|c| c.bus.is_none() && c.velocity < 0.3).count(); }
             if l.on_roundabout() { seen.ring.0 += 1; seen.ring.1 += l.microtraffic.cars.len(); }
             for (i, car) in l.microtraffic.cars.iter().enumerate().filter(|(_, car)| car.bus.is_some()) {
                 seen.buses.push(car.trip);
@@ -186,6 +201,10 @@ impl City {
         let out = seen.clone();
         sys.add_handler::<SwitchLane, Look, _>(move |_, l, _| {
             let mut seen = out.borrow_mut();
+            if !l.microtraffic.cars.is_empty() && std::env::var_os("GENESIS_LANE_NOTES").is_some() {
+                seen.notes.push(format!("SWITCH {:?} length {:.1} holds {} cars {:?}", l.id.as_raw(), l.construction.length, l.microtraffic.holds.len(),
+                    l.microtraffic.cars.iter().map(|c| format!("{:.1} v{:.1} a{:.1} side {:.2}", *c.position, c.velocity, c.acceleration, c.switch_position)).collect::<Vec<_>>()));
+            }
             seen.held += l.microtraffic.holds.len();
             seen.buses.extend(l.microtraffic.cars.iter().filter(|car| car.bus.is_some()).map(|car| car.trip));
             seen.traffic.push((l.id_as(), l.microtraffic.cars.iter().map(|c| (c.trip, c.extent())).collect()));
@@ -267,7 +286,7 @@ impl City {
             let all = <$kind as Actor>::ID::global_broadcast(world).as_raw();
             world.send(all, Look);
         })* } }
-        ask!(Family GroceryShop Bakery Mill CowFarm Building ParkingDirectory Lane SwitchLane ActiveMobility Market);
+        ask!(Family GroceryShop Bakery Mill CowFarm GrainFarm VegetableFarm NeighboringTownTrade Building ParkingDirectory Lane SwitchLane ActiveMobility Market);
         let transit = ::transport::transit::TransitID::global_first(world).as_raw();
         world.send(transit, Look);
         sys.process_all_messages();
@@ -372,7 +391,7 @@ fn shops_sell_only_during_opening_hours() {
         println!("shop trips {:?}", starts.iter().map(|t| (t / DAY, TimeOfDay::from(Instant::new(*t)))).collect::<Vec<_>>());
         for t in &starts {
             let hour = TimeOfDay::from(Instant::new(*t)).hours_minutes().0;
-            assert!(hour >= 6 && hour < 20, "closed at {}", hour);
+            assert!(hour >= 6 && hour < 22, "closed at {}", hour);
         }
         assert!(starts.iter().any(|t| *t > DAY * 3 / 4), "shopping goes on the next day");
     });

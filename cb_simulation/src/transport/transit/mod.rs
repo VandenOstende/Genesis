@@ -106,12 +106,17 @@ pub trait BusQuoteRequester {
 #[derive(Copy, Clone, Debug)]
 pub struct Stop {
     pub place: P2,
-    /// The driving direction, if there is a road.
+    /// The driving direction, if there is a road. Without one, half the last
+    /// direction is remembered; see `on_road`.
     pub direction: Option<V2>,
     /// Known once the lane is part of the road network for routes.
     pub at: Option<(LaneID, PreciseLocation)>,
     /// Driving distance to the next stop.
     pub leg: Option<f32>,
+}
+
+impl Stop {
+    fn on_road(&self) -> bool { self.direction.map_or(false, |d| d.norm() > 0.75) }
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -207,13 +212,21 @@ impl Transit {
         self.lanes.iter().find(|l| l.lane == lane).map(|l| &l.path)
     }
 
+    /// Where the stop stands now; a changed road can move it.
+    fn kerb(&self, stop: &Stop) -> P2 {
+        stop.at.and_then(|(lane, at)| self.lane_path(lane).map(|path| path.along(at.offset) + path.direction_along(at.offset).orthogonal_right() * stops::KERB))
+            .unwrap_or(stop.place)
+    }
+
     fn bind_stops(&mut self) {
         let lanes = &self.lanes;
         for line in self.lines.iter_mut() {
             let n = line.stops.len();
             for i in 0..n {
-                let found = stops::bind(lanes.iter().map(|l| ((l.lane, l.location), &l.path)), line.stops[i].place);
-                line.stops[i].direction = found.as_ref().map(|(_, place)| place.direction);
+                let (place, last) = (line.stops[i].place, line.stops[i].direction);
+                let paths = lanes.iter().map(|l| ((l.lane, l.location), &l.path));
+                let found = stops::bind(paths.clone(), place).or_else(|| stops::bind_moved(paths, place, last?));
+                line.stops[i].direction = found.as_ref().map(|(_, place)| place.direction).or_else(|| last.map(|d| d.normalize() * 0.5));
                 let at = found.and_then(|((lane, location), place)| location.map(|location| (lane, PreciseLocation { location, offset: place.offset })));
                 if at.map(|a| a.0) != line.stops[i].at.map(|a| a.0) {
                     line.stops[i].leg = None;
@@ -444,11 +457,12 @@ impl Transit {
             line: line.id,
             color: line.color(),
             stops: line.stops.iter().enumerate().map(|(i, stop)| {
+                let place = self.kerb(stop);
                 StopRenderInfo {
-                    position: [stop.place.x, stop.place.y],
-                    direction: stop.direction.map_or([1.0, 0.0], |d| [d.x, d.y]),
+                    position: [place.x, place.y],
+                    direction: stop.direction.map_or([1.0, 0.0], |d| { let d = d.normalize(); [d.x, d.y] }),
                     waiting: waiting(line.id, i).count() as u32,
-                    on_road: stop.direction.is_some(),
+                    on_road: stop.on_road(),
                     reaches_next: stop.leg.is_some(),
                 }
             }).collect(),
@@ -471,7 +485,7 @@ impl Transit {
                     let place = waiting(line.id, rider.ride.from as usize).position(|r| r.trip == rider.trip)?;
                     let to_road = -along.orthogonal_right();
                     let row = (place / 10) as f32;
-                    (&rider.ride.walk_in, rider.ride.walk_in.distance, stop.place - along * (0.8 * (place % 10) as f32) - to_road * (0.7 * row), [to_road.x, to_road.y])
+                    (&rider.ride.walk_in, rider.ride.walk_in.distance, self.kerb(&stop) - along * (0.8 * (place % 10) as f32) - to_road * (0.7 * row), [to_road.x, to_road.y])
                 }
                 RiderPhase::Riding(_) => return None,
             };

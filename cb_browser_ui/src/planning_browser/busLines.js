@@ -21,4 +21,11 @@ function lineStatus(line){
     const waiting=line.stops.reduce((sum,s)=>sum+s.waiting,0);
     return `${line.buses} of ${line.buses_wanted} buses · ${waiting} waiting · ${line.riding} on board · ${line.carried} carried`;
 }
-module.exports={ribbon,lineName,lineStatus};
+// The whole city at a glance: how many buses drive, and which line stands still.
+function busSummary(transit){
+    const lines=(transit&&transit.lines)||[],sum=of=>lines.reduce((n,l)=>n+of(l),0);
+    return{lines:lines.length,buses:sum(l=>l.buses),wanted:sum(l=>l.buses_wanted),riding:sum(l=>l.riding),
+        waiting:sum(l=>l.stops.reduce((n,s)=>n+s.waiting,0)),
+        stopped:lines.map((l,i)=>({line:l.line,operating:l.operating,text:lineName(i)+': '+lineStatus(l)})).filter(l=>!l.operating)};
+}
+module.exports={ribbon,lineName,lineStatus,busSummary};

@@ -8,7 +8,7 @@ Genesis is an open-source living city simulation, owned and developed by Kevin V
 
 **Genesis v0.1.0-alpha.4** is the current local playable build and is not a public release. Start a prepared installation with `Start-Genesis-Latest.cmd`. A source checkout needs the [Windows host build](repo_scripts/desktop-shell/README.md) and a compatible local runtime. See the [development roadmap](ROADMAP.md) and [Dutch handover](docs/OVERDRACHT.md).
 
-Alpha 4 adds [crossings over roads](ACTIVE-PATHS.md), [bus lines](PUBLIC-TRANSPORT.md), [curved bridges and tunnels](docs/BRIDGE-TUNNEL-INTEGRATION.md), roads that cross themselves, tidier sharp junctions, and 24 civic and park buildings that the player places. Alpha 3 added [roundabouts](docs/ROUNDABOUT-INTEGRATION.md). Each version has its own save schema: cities from Alpha 2 and Alpha 3 keep opening in their own runtime and do not get the newer tools. Keep those runtime folders.
+Alpha 4 adds [crossings over roads](ACTIVE-PATHS.md), [bus lines](PUBLIC-TRANSPORT.md), [curved bridges and tunnels](docs/BRIDGE-TUNNEL-INTEGRATION.md), roads that cross themselves, tidier sharp junctions, 24 civic and park buildings that the player places, and [roads that change piece by piece](docs/ROAD-PIECES.md). Alpha 3 added [roundabouts](docs/ROUNDABOUT-INTEGRATION.md). Each version has its own save schema: cities from Alpha 2 and Alpha 3 keep opening in their own runtime and do not get the newer tools. Keep those runtime folders.
 
 [Reopened city](docs/screenshots/genesis-alpha2-reopened.png)
 

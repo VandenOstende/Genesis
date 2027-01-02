@@ -42,12 +42,41 @@ const DECISION_PAUSE: Ticks = Ticks(200);
 /// supplier or a road disappears in the meantime.
 const DECISION_TIMEOUT: usize = 1800;
 const UPDATE_EVERY_N_SECS: u32 = 4;
+const REFRESH_OFFERS_EVERY: usize = 1800;
 
 // TODO: make kay_codegen figure this out on it's own
 impl Into<RoughLocationID> for HouseholdID {
     fn into(self) -> RoughLocationID {
         RoughLocationID::from_raw(self.as_raw())
     }
+}
+
+// Ordinary functions: a method here would become a message, and a new message
+// changes the numbers of the messages that are kept in saved cities.
+
+/// Cities saved with an older version get the current working hours.
+fn refresh_offers<H: Household>(this: &mut H, world: &mut World) {
+    let household = this.id_as();
+    let offers = &mut this.core_mut().provided_offers;
+    for (i, offer) in H::offers().into_iter().enumerate() {
+        if let Some(known) = offers.get_mut(i) {
+            known.opening_hours = offer.opening_hours;
+            known.deal = offer.deal;
+        } else {
+            if !offer.is_internal {
+                MarketID::global_first(world).register(offer.deal.main_given(), OfferID { household, idx: OfferIdx(i as u16) }, world);
+            }
+            offers.push(offer);
+        }
+    }
+}
+
+fn go_back<H: Household>(this: &mut H, member: MemberIdx, instant: Instant, from: RoughLocationID, world: &mut World) {
+    let owner = ::transport::trip_owner::TripOwner { household: this.id_as(), member };
+    let trip = TripID::spawn_with_owner(from, this.site(), Some(this.id_as()), instant, owner, this.can_use_parking(), COption(None), COption(None), world);
+    let core = this.core_mut();
+    core.decision_state = DecisionState::WaitingForTrip(member);
+    core.member_tasks[member.as_idx()] = Task { goal: None, duration: Duration(0), state: TaskState::InTrip(trip) };
 }
 
 pub trait Household:
@@ -65,6 +94,14 @@ pub trait Household:
         -amount * Self::importance(resource, time)
     }
     fn interesting_resources() -> &'static [Resource];
+    /// What this kind of household offers others.
+    fn offers() -> Vec<Offer>;
+    /// The clock that a member lives by.
+    fn personal_time(&self, _member: MemberIdx, time: TimeOfDay) -> TimeOfDay { time }
+    /// Members go back to their own building before the next errand.
+    fn returns_to_site() -> bool { false }
+    fn serves_only_visitors() -> bool { false }
+
     fn decay(&mut self, dt: Duration, world: &mut World);
 
     fn household_name(&self) -> String;
@@ -280,9 +317,13 @@ pub trait Household:
         location: RoughLocationID,
         world: &mut World,
     ) {
+        if Self::returns_to_site() && location != self.site() {
+            go_back(self, member, instant, location, world);
+            return;
+        }
         debug(LOG_T, "Top N Problems", self.id(), world);
 
-        let time = TimeOfDay::from(instant);
+        let time = self.personal_time(member, TimeOfDay::from(instant));
         let top_problems = self.top_problems(member, time);
 
         if top_problems.is_empty() {
@@ -621,6 +662,13 @@ pub trait Household:
         world: &mut World,
     ) {
         if self.core().being_destroyed{return;}
+        // Back at the own building. Without a road home, start there again.
+        if let Some(back) = self.core().member_tasks.iter().position(|task| task.goal.is_none() && task.state == TaskState::InTrip(trip)) {
+            let home = self.site();
+            self.core_mut().member_tasks[back] = Task::idle_at(home);
+            TimeID::local_first(world).wake_up_in(DECISION_PAUSE, self.id_as(), world);
+            return;
+        }
         let matching_task = self
             .core()
             .member_tasks
@@ -805,6 +853,9 @@ pub trait Household:
         {
             self.decay(Duration(UPDATE_EVERY_N_SECS * TICKS_PER_SIM_SECOND), world);
         }
+        if (current_instant.ticks() + self.id().as_raw().instance_id as usize) % REFRESH_OFFERS_EVERY == 0 && !self.core().being_destroyed {
+            refresh_offers(self, world);
+        }
     }
 
     fn get_offer(&self, idx: OfferIdx) -> &Offer {
@@ -826,7 +877,7 @@ pub trait Household:
     ) {
         let offer = self.get_offer(offer_idx);
 
-        if offer
+        if !(Self::serves_only_visitors() && location == self.site()) && offer
             .opening_hours
             .end_after_on_same_day(TimeOfDay::from(instant))
         {

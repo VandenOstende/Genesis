@@ -200,6 +200,39 @@ pub fn roundabout_broken_by(id: Serde<GestureID>, intent: Serde<CBGestureIntent>
 #[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
 pub fn roundabout_radius_limits() -> Serde<(f32, f32)> { Serde((MIN_RADIUS, MAX_RADIUS)) }
 
+use transport::transport_planning::road_pieces;
+
+/// Every road piece between two nodes: road, number, line, left and right edge, lanes, whole, nodes.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn road_pieces(context: Serde<roundabout_site::Entries>) -> Serde<Vec<(GestureID, usize, Vec<P2>, (f32, f32), RoadLaneConfig, bool, (P2, P2))>> {
+    Serde(road_pieces::pieces(&context.0).into_iter().map(|piece|
+        (piece.road, piece.index, piece.shown.points.to_vec(), road_pieces::edges(piece.config), piece.config, piece.whole, piece.nodes)).collect())
+}
+
+/// The gestures that change when these pieces get other lanes, or disappear
+/// without lanes. `fresh` names the parts that a road is divided into.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn change_road_pieces(context: Serde<roundabout_site::Entries>, selected: Serde<Vec<(GestureID, usize)>>, lanes: Serde<Option<RoadLaneConfig>>,
+    fresh: Serde<Vec<GestureID>>) -> ::stdweb::Value {
+    let mut fresh = fresh.0.into_iter();
+    match road_pieces::change(&context.0, &selected.0, lanes.0, &mut || fresh.next().expect("Enough new IDs")) {
+        Ok(changed) => js! { return { changed: @{Serde(changed)}, reason: null }; },
+        Err(reason) => js! { return { changed: [], reason: @{reason} }; },
+    }
+}
+
+/// Why these roads cannot be put back like this, if they cannot.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn road_change_refused(context: Serde<roundabout_site::Entries>, changed: Serde<roundabout_site::Entries>) -> Option<String> {
+    road_pieces::refused(&context.0, &changed.0, None).err()
+}
+
+/// The surface of one road piece.
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn road_piece_mesh(points: Serde<Vec<P2>>, left: f64, right: f64) -> ::stdweb::Value {
+    to_js_mesh(&LinePath::new(points.0.into()).map(|path| Mesh::from_path_as_band_asymmetric(&path, left as f32, right as f32, 0.0)).unwrap_or_else(Mesh::empty))
+}
+
 use land_use::buildings::plotted::{self, PlottedID};
 
 /// Every building that the player can place, with its shape around the origin.

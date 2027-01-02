@@ -3,10 +3,11 @@ use cb_time::units::{TimeOfDay, TimeOfDayRange, Duration, Ticks};
 use cb_time::actors::TimeID;
 use economy::resources::Resource;
 use economy::resources::Resource::*;
-use economy::market::{Deal, EvaluationRequester, EvaluationRequesterID, EvaluatedSearchResult};
+use economy::market::{EvaluationRequester, EvaluationRequesterID, EvaluatedSearchResult};
 use land_use::buildings::BuildingID;
 
 use economy::households::{Household, HouseholdID, HouseholdCore, MemberIdx, Offer};
+use economy::households::offers::Shift;
 
 #[derive(Compact, Clone)]
 pub struct GrainFarm {
@@ -32,26 +33,7 @@ impl GrainFarm {
                 world,
                 1,
                 site.into(),
-                vec![
-                    Offer::new(
-                        MemberIdx(0),
-                        TimeOfDayRange::new(7, 0, 20, 0),
-                        Deal::new(
-                            vec![(Resource::Grain, 200.0), (Resource::Money, -200.0 * 0.13)],
-                            Duration::from_minutes(10),
-                        ),
-                        4,
-                        false,
-                    ),
-                    Offer::new(
-                        MemberIdx(0),
-                        TimeOfDayRange::new(5, 0, 15, 0),
-                        Deal::new(Some((Resource::Money, 40.0)), Duration::from_hours(4)),
-                        2,
-                        false,
-                    ),
-                ]
-                .into(),
+                Self::offers().into(),
             ),
         }
     }
@@ -77,6 +59,17 @@ impl Household for GrainFarm {
     fn supplier_shared(_: Resource) -> bool {
         true
     }
+
+    // The order is part of every saved city: only add at the end.
+    fn offers() -> Vec<Offer> {
+        vec![
+            Offer::goods(Grain, 200.0, 0.13, TimeOfDayRange::new(7, 0, 20, 0), 10, 4),
+            Offer::job(Shift::Day, 2),
+        ]
+    }
+
+    /// Who fetches supplies brings them back.
+    fn returns_to_site() -> bool { true }
 
     fn importance(_: Resource, _: TimeOfDay) -> f32 {
         0.0

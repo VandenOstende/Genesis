@@ -101,7 +101,7 @@ async function run(){
         const intact=await page.evaluate(id=>JSON.stringify(window.cbReactApp.state.planning.master.gestures[id][0].intent),neighbor);
         await page.waitForFunction(()=>Object.keys(window.cbReactApp.state.planning.projects).length===0);
         await newProject(page);await page.locator('#bulldozer').click();
-        await page.locator('#bulldoze-road').waitFor({state:'visible'});
+        await page.locator('#bulldoze-road').click();
         await page.mouse.move(565,280);
         await page.waitForFunction(()=>document.querySelector('.cb-bulldozer-status')?.textContent.includes('Click the outlined road'));
         await page.mouse.click(565,280,{button:'right'});

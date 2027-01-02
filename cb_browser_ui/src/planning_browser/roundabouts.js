@@ -1,7 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
-// Radius of the driving line in metres; the simulation accepts 16 to 40.
-const SIZES=[{id:'small',label:'Small',radius:18},{id:'medium',label:'Medium',radius:24},{id:'large',label:'Large',radius:32},{id:'huge',label:'Extra large',radius:40}];
+// The ring runs through the pointer, in whole metres within these limits.
+function radiusAt(center,point,[least,most]){
+    const distance=Math.round(Math.hypot(point[0]-center[0],point[1]-center[1]));
+    return Math.min(most,Math.max(least,distance));
+}
+// Wide or crowded roads need a larger ring: the smallest size that fits here,
+// or the smallest of all, so that its reason can be shown.
+function leastRadius(fits,[min,max],step=4){
+    for(let radius=min;radius<=max;radius+=step)if(fits(radius))return radius;
+    return min;
+}
 function entries(master){
     return Object.entries(master||{}).map(([id,v])=>[id,v?.[0]?.intent]).filter(([,intent])=>intent&&intent!=='Bulldozed');
 }
@@ -19,8 +28,8 @@ function settled(changes,master){
 function snapToRoundabout(master,point){
     for(const [,intent] of entries(master)){
         const r=intent.Roundabout;
-        if(r&&point&&Math.hypot(point[0]-r.center[0],point[1]-r.center[1])<r.radius+9)return [r.center[0],r.center[1],0];
+        if(r&&point&&Math.hypot(point[0]-r.center[0],point[1]-r.center[1])<r.radius+Math.min(9,5+r.radius/4))return [r.center[0],r.center[1],0];
     }
     return null;
 }
-module.exports={SIZES,snapToRoundabout,entries,settled};
+module.exports={radiusAt,leastRadius,snapToRoundabout,entries,settled};

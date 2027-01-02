@@ -9,6 +9,8 @@ pub const KERB: f32 = LANE_WIDTH / 2.0 + 0.6;
 const ROOM_BEHIND: f32 = 14.0;
 const ROOM_AHEAD: f32 = 8.0;
 const STOP_TOLERANCE: f32 = 1.5;
+/// How far a stop moves along when its road changes.
+const MOVED_STOP: f32 = 25.0;
 /// How far a lot may be from the kerb lane to have its front door there.
 const MAX_FRONT: f32 = 12.0;
 pub const MAX_WALK: f32 = 250.0;
@@ -57,14 +59,22 @@ pub fn snap<'a, K: Copy>(lanes: impl Iterator<Item = (K, &'a LinePath)>, point: 
 }
 
 /// The lane at which a planned stop stands, if that is still there.
-pub fn bind<'a, K: Copy>(lanes: impl Iterator<Item = (K, &'a LinePath)>, kerb: P2) -> Option<(K, StopPlace)> {
-    lanes.filter_map(|(key, path)| {
+pub fn bind<'a, K: Copy>(lanes: impl Iterator<Item = (K, &'a LinePath)> + Clone, kerb: P2) -> Option<(K, StopPlace)> {
+    lanes.clone().filter_map(|(key, path)| {
         let (offset, _) = path.project_with_max_distance(kerb, 0.5, KERB + STOP_TOLERANCE)?;
         let place = at(path, offset);
         let error = (place.kerb - kerb).norm();
-        if has_room(path, offset) && error <= STOP_TOLERANCE { Some((key, place, error)) } else { None }
+        if has_room(path, offset) && error <= STOP_TOLERANCE && !has_lane_to_the_right(path, offset, lanes.clone().map(|other| other.1)) { Some((key, place, error)) } else { None }
     }).min_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(::std::cmp::Ordering::Equal))
         .map(|(key, place, _)| (key, place))
+}
+
+/// The player changed the road at a stop. It moves along to the nearest kerb
+/// for the same driving direction, so that the line keeps running.
+pub fn bind_moved<'a, K: Copy>(lanes: impl Iterator<Item = (K, &'a LinePath)> + Clone, kerb: P2, direction: V2) -> Option<(K, StopPlace)> {
+    let same_way = lanes.filter(|(_, path)| path.project_with_max_distance(kerb, 0.5, MOVED_STOP)
+        .map_or(false, |(offset, _)| path.direction_along(offset).dot(&direction.normalize()) > 0.8));
+    snap(same_way, kerb, MOVED_STOP)
 }
 
 /// The walk along the kerb from a lot to a stop on the same side of the same
@@ -126,6 +136,12 @@ mod tests {
             assert_eq!(bind(lanes.iter().enumerate(), place.kerb).unwrap().0, lane, "a snapped stop can be built");
         }
         assert!(bind(lanes.iter().take(1).enumerate(), find(100., -8.).unwrap().1.kerb).is_none(), "the road became narrower");
+        let old = find(100., -8.).unwrap().1;
+        assert_eq!(bind_moved(lanes.iter().take(1).enumerate(), old.kerb, old.direction).unwrap().0, 0, "the stop moves to the new kerb");
+        assert!(bind_moved(lanes.iter().skip(2).enumerate(), old.kerb, old.direction).is_none(), "never to the other direction");
+        let narrow = at(&lanes[0], 100.).kerb;
+        assert!(bind(lanes.iter().take(1).enumerate(), narrow).is_some() && bind(lanes.iter().enumerate(), narrow).is_none(), "the road became wider");
+        assert_eq!(bind_moved(lanes.iter().enumerate(), narrow, old.direction).unwrap().0, 1);
     }
 
     #[test]

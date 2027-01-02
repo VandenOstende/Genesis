@@ -162,7 +162,9 @@ impl World {
 
 
 /// Smallest gap between two car bodies (4.5 by 1.8 m, as drawn).
-fn closest(seen: &HashMap<LaneID, Seen>) -> (N, String) {
+fn closest(seen: &HashMap<LaneID, Seen>) -> (N, String) { closest_of(seen, false) }
+
+fn closest_of(seen: &HashMap<LaneID, Seen>, everywhere: bool) -> (N, String) {
     let cars = seen.values().flat_map(|l| l.cars.iter().map(move |c| {
         let at = c.1.max(0.).min(l.path.length());
         (c.0, l.path.along(at), l.path.direction_along(at), c.2, l.internal)
@@ -170,7 +172,7 @@ fn closest(seen: &HashMap<LaneID, Seen>) -> (N, String) {
     let mut best = (std::f32::INFINITY, String::new());
     for (i, a) in cars.iter().enumerate() {
         for b in &cars[i + 1..] {
-            if (!a.4 && !b.4) || (a.1 - b.1).norm() > 8. { continue; }
+            if (!everywhere && !a.4 && !b.4) || (a.1 - b.1).norm() > 8. { continue; }
             for &x in &[-1.35f32, -0.45, 0.45, 1.35] { for &y in &[-1.35f32, -0.45, 0.45, 1.35] {
                 let gap = ((a.1 + a.2 * x) - (b.1 + b.2 * y)).norm() - 1.8;
                 if gap < best.0 { best = (gap, format!("{:?} {:?} v{:.1} / {:?} {:?} v{:.1}", a.0, a.1, a.3, b.0, b.1, b.3)); }
@@ -317,7 +319,7 @@ fn run(name: &'static str, flow_: fn() -> Flow, check: impl FnOnce(Outcome) + Se
 fn busy(entries: Vec<Entry>, radius: N) -> Flow {
     let mut entries = entries;
     entries.push(ring(radius));
-    Flow { entries, outer: radius + 9., every: 60, ticks: 6000, speed: 1, reopen: false, all_arrive: true, blocked: false }
+    Flow { entries, outer: RoundaboutIntent { center: P2::new(0., 0.), radius }.outer_radius(), every: 60, ticks: 6000, speed: 1, reopen: false, all_arrive: true, blocked: false }
 }
 
 #[test]
@@ -356,6 +358,115 @@ fn highest_game_speed_stays_safe() {
 }
 
 #[test]
+fn half_size_rings_stay_safe() {
+    let through = vec![ring(8.), road(P2::new(-150., 0.), P2::new(150., 0.), 1), road(P2::new(0., -150.), P2::new(0., 150.), 1)];
+    assert_eq!(rings(&plan(through)).len(), 1);
+    run("half size", || busy(four(1), 8.), |r| assert!(r.gap > 0.5 && r.arrived > 100));
+}
+
+#[test]
+fn half_size_ring_at_the_highest_speed_survives_reopening() {
+    run("half size fast", || Flow { reopen: true, speed: 32, ..busy(four(1), 8.) }, |r| assert!(r.gap > 0.5));
+}
+
+#[test]
+fn half_size_ring_with_three_uneven_arms_stays_safe() {
+    run("half size uneven", || busy(vec![arm(10., 1), arm(125., 1), arm(245., 1)], 8.), |r| assert!(r.gap > 0.5));
+}
+
+#[test]
+fn rings_between_half_and_full_size_stay_safe() {
+    run("ten", || busy(four(1), 10.), |r| assert!(r.gap > 0.5));
+    run("thirteen", || busy(four(1), 13.), |r| assert!(r.gap > 0.5));
+}
+
+/// Steady traffic both ways over a road whose middle pieces have other lanes.
+fn over_pieces(name: &str, lanes: usize, middle: &[(usize, usize, RoadLaneConfig)], speed: usize) {
+    // Crossings at both ends, because cars find their way by the junctions.
+    let town: roundabout_site::Entries = vec![road(P2::new(-220., 0.), P2::new(220., 0.), lanes),
+        road(P2::new(-140., -80.), P2::new(-140., 80.), 1), road(P2::new(140., -80.), P2::new(140., 80.), 1)]
+        .into_iter().map(|(id, gesture)| (id, gesture.intent)).collect();
+    let mut changed = town.clone();
+    for &(skip, count, config) in middle {
+        let all = road_pieces::pieces(&changed);
+        let at = |x: N| all.iter().find(|p| (p.nodes.0.x - x).abs() < 5. && p.nodes.0.y.abs() < 1. && p.nodes.1.y.abs() < 1.).unwrap();
+        let selected = (0..count).map(|i| at(-16. + 15. * (skip + i) as N)).map(|p| (p.road, p.index)).collect::<Vec<_>>();
+        let new = road_pieces::change(&changed, &selected, Some(config), &mut GestureID::new).unwrap();
+        changed.retain(|(id, _)| !new.iter().any(|n| n.0 == *id));
+        changed.extend(new);
+    }
+    let mut w = World::new(&plan(changed.into_iter().map(|(id, intent)| (id, Gesture::new(intent))).collect()));
+    w.speed = speed;
+    let seen = w.look();
+    let side = |x: N, towards: N| seen.iter().filter(|(_, l)| l.path.length() > 30.
+        && l.path.start_direction().x * towards > 0.9 && l.path.along(1.).x * x > 0. && l.path.start().x.abs() < 140. && l.path.end().x.abs() < 140.).map(|(id, _)| *id).collect::<Vec<_>>();
+    let ways = vec![(side(-1., 1.), side(1., 1.)), (side(1., -1.), side(-1., -1.))];
+    assert!(ways.iter().all(|w| w.0.len() == lanes && w.1.len() == lanes), "{:?}", ways);
+    for (from, to) in &ways { w.wait_for_routes(from, to); }
+    take_vertical_test_results();
+    let (begin, mut started, mut arrived, mut gap, mut place, mut slowest) = (w.tick, HashMap::new(), 0, std::f32::INFINITY, String::new(), 0);
+    while w.tick < begin + 4000 || (!started.is_empty() && w.tick < begin + 12000) {
+        w.step();
+        let seen = w.look();
+        let now = closest_of(&seen, true);
+        if std::env::var("GENESIS_PIECES_TRACE").is_ok() && w.tick % 30 == 0 {
+            for (id, l) in &seen { for c in &l.cars {
+                println!("TRACE {} {:?} start {:.1},{:.1} len {:.1} at {:.2} v{:.2} {:?}", w.tick, id, l.path.start().x, l.path.start().y, l.path.length(), c.1, c.2, c.0);
+            } }
+        }
+        if now.0 < gap { gap = now.0; place = format!("tick {}: {}", w.tick, now.1); }
+        if w.tick < begin + 4000 && w.tick % 120 < speed {
+            for (from, to) in &ways { for (i, lane) in from.iter().enumerate() {
+                if seen[lane].cars.first().map_or(true, |c| c.1 > 15.) { started.insert(w.drive(*lane, to[(i + w.tick / 120) % to.len()]), w.tick); }
+            } }
+        }
+        for (id, fate) in take_vertical_test_results() {
+            let since = started.remove(&id).expect("known trip ends once");
+            assert!(matches!(fate, TripFate::Success(_)), "{:?} {:?}", id, fate);
+            slowest = slowest.max(w.tick - since);
+            arrived += 1;
+        }
+    }
+    if !started.is_empty() {
+        for (id, l) in w.look() { for c in &l.cars {
+            println!("STUCK {} {:?} inside={} len={:.1} {:?}->{:?} at {:.1} v{:.2} {:?}", name, id, l.internal, l.path.length(), l.path.start(), l.path.end(), c.1, c.2, c.0);
+        } }
+    }
+    println!("PIECES {}: arrived {} left {} gap {:.2} slowest {} | {}", name, arrived, started.len(), gap, slowest, place);
+    assert!(started.is_empty() && arrived > 20, "every car arrives");
+    assert!(gap > 0.5, "cars stay clear of each other");
+}
+
+#[test]
+fn traffic_passes_a_wider_piece() {
+    on_thread(|| over_pieces("wider", 1, &[(0, 1, RoadLaneConfig::bounded(2, 2, RoadSurface::Asphalt))], 1));
+}
+
+#[test]
+fn traffic_passes_a_narrower_piece() {
+    on_thread(|| over_pieces("narrower", 2, &[(0, 1, RoadLaneConfig::bounded(1, 1, RoadSurface::Asphalt))], 1));
+}
+
+#[test]
+fn traffic_passes_several_wide_pieces_fast() {
+    on_thread(|| over_pieces("several", 1, &[(0, 3, RoadLaneConfig::bounded(3, 3, RoadSurface::Asphalt))], 32));
+}
+
+#[test]
 fn blocked_exit_stays_safe_and_recovers() {
     run("blocked", || Flow { blocked: true, every: 120, ..busy(four(1), 18.) }, |r| assert!(r.gap > 0.5));
+}
+
+fn alternating() -> Vec<(usize, usize, RoadLaneConfig)> {
+    vec![(0, 1, RoadLaneConfig::bounded(2, 2, RoadSurface::Asphalt)), (2, 1, RoadLaneConfig::bounded(1, 2, RoadSurface::Asphalt))]
+}
+
+#[test]
+fn traffic_passes_alternating_pieces() {
+    on_thread(|| over_pieces("alternating", 1, &alternating(), 1));
+}
+
+#[test]
+fn traffic_passes_alternating_pieces_fast() {
+    on_thread(|| over_pieces("alternating fast", 1, &alternating(), 32));
 }

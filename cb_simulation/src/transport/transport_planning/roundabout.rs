@@ -19,7 +19,9 @@ pub struct RoundaboutIntent {
     pub radius: N,
 }
 
-pub const MIN_RADIUS: N = 16.0;
+pub const MIN_RADIUS: N = 8.0;
+/// Below this radius the approaches shrink along with the ring.
+const COMPACT_RADIUS: N = 16.0;
 pub const MAX_RADIUS: N = 40.0;
 /// Space between the ring and the point where the roads are cut off.
 const APPROACH: N = 9.0;
@@ -27,6 +29,8 @@ const APPROACH: N = 9.0;
 const ADVANCE: N = 7.5;
 const MIN_NODE_GAP: N = 2.0;
 const MIN_WEAVE: N = 4.0;
+/// Same sideways force on every tight curve; wider ones keep the normal speed.
+const TIGHT_RADIUS: N = 10.0;
 /// Lateral distance at which a car on an entry would touch one on the ring.
 const SIDE_CLEARANCE: N = 3.0;
 const HALF_CAR: N = 2.5;
@@ -43,7 +47,15 @@ impl RoundaboutIntent {
     }
 
     pub fn outer_radius(self) -> N {
-        self.radius + APPROACH
+        self.radius + APPROACH.min(5.0 + self.radius / 4.0)
+    }
+
+    fn advance(self) -> N {
+        if self.radius < COMPACT_RADIUS { self.radius * 0.44 } else { ADVANCE }
+    }
+
+    fn min_weave(self) -> N {
+        MIN_WEAVE.min(self.radius * 0.4)
     }
 
     pub fn area(self) -> Area {
@@ -100,7 +112,7 @@ pub fn connecting_lanes(
             return Err("Roads must point towards the centre");
         }
         let own_angle = from_center.y.atan2(from_center.x);
-        let shift = ADVANCE / intent.radius;
+        let shift = intent.advance() / intent.radius;
         let angle = normalized(if entry { own_angle + shift } else { own_angle - shift });
         let (on_ring, tangent) = (intent.on_ring(angle), RoundaboutIntent::tangent(angle));
         let curve = if entry {
@@ -121,7 +133,7 @@ pub fn connecting_lanes(
         let mut sweep = next.angle - node.angle;
         if sweep <= 0.0 { sweep += 2.0 * PI; }
         let same_road = node.direction.dot(&next.direction) > 0.95;
-        if sweep * intent.radius < if same_road { MIN_NODE_GAP } else { MIN_WEAVE } {
+        if sweep * intent.radius < if same_road { MIN_NODE_GAP } else { intent.min_weave() } {
             return Err("Roads are too close together for this size");
         }
         let steps = (sweep / 0.12).ceil() as usize;
@@ -141,6 +153,13 @@ pub fn connecting_lanes(
     lanes.extend(nodes.into_iter().map(|n| n.path));
     let surface: RoadSurface = intersection.surface;
     Ok(lanes.into_iter().map(|path| LanePrototype(path, CVec::new(), surface)).collect())
+}
+
+/// The part of the normal speed on a roundabout that suits this curve.
+pub fn speed_on(path: &LinePath) -> N {
+    let turned = path.start_direction().dot(&path.end_direction()).max(-1.0).min(1.0).acos();
+    if turned < 0.05 { return 1.0; }
+    (path.length() / turned / TIGHT_RADIUS).sqrt().min(1.0)
 }
 
 fn meets(a: P2, b: P2) -> bool {

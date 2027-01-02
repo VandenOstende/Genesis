@@ -12,6 +12,8 @@ says which stop keeps a line from running. **Remove** takes a line off the map.
   be at least 30 m apart. Stops need an ordinary ground-level road and stay
   clear of junctions. Like all traffic, buses only find routes on roads that
   connect to a junction.
+- A stop moves along when the road beside it is widened, narrowed or divided
+  into pieces, and the line keeps running.
 - Traffic drives on the right. A stop serves buildings on its own side of the
   same stretch of road, within a 250 m walk. People do not cross the road, so
   place stops on both sides.

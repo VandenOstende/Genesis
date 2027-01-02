@@ -261,6 +261,21 @@ fn side_entry_turn(lane: u32, other: u32, tick: usize) -> bool {
     tick % SIDE_ENTRY_TURN < SIDE_ENTRY_TURN - SIDE_ENTRY_CLEARANCE && rank(lane) < rank(other)
 }
 
+/// A standing car and the space before it, and a bus with the space before it.
+const QUEUE_SPACE: f32 = 8.0;
+const JUNCTION_EXIT_ROOM: f32 = 2.0 + QUEUE_SPACE + BUS_EXTRA_LENGTH;
+const JUNCTION_EXIT_SLOW: f32 = 2.0;
+
+/// Nobody drives onto a junction that they cannot leave again. Cars that wait
+/// on it for a full road behind it block the other directions, and a few such
+/// junctions in a circle would keep each other blocked forever.
+/// `behind` is the last car on the road behind the junction, measured from the
+/// start of this lane.
+fn can_clear_junction(length: f32, cars: &[LaneCar], behind: impl Iterator<Item = Obstacle>) -> bool {
+    let needed = length + JUNCTION_EXIT_ROOM + cars.iter().map(|car| QUEUE_SPACE + car.extra_length()).sum::<f32>();
+    !behind.into_iter().any(|last| last.velocity < JUNCTION_EXIT_SLOW && *last.position < needed)
+}
+
 fn holds_side_entry(cars: &[LaneCar], line: f32, other_has_turn: bool) -> bool {
     !other_has_turn || cars.iter().any(|car| *car.position > line - 1.0)
 }
@@ -280,6 +295,21 @@ impl Lane {
         }).next()
     }
 
+    /// What the lanes before this one may do: the light, and room to drive on.
+    fn lets_cars_in(&self) -> bool {
+        // Nobody crosses where a road only goes on with more or fewer lanes.
+        // Who turns back only blocks the road that it comes from and the one it
+        // goes to. Two full roads that turn into each other need that place.
+        let path = &self.construction.path;
+        let turns_back = path.start_direction().dot(&path.end_direction()) < -0.7;
+        let crossing = self.signal_controlled && !self.on_roundabout() && !turns_back;
+        self.microtraffic.green && (!crossing || can_clear_junction(self.construction.length, &self.microtraffic.cars,
+            self.microtraffic.obstacles.iter().filter(|&&(_, from)| self.connectivity.interactions.iter().any(|i| match *i {
+                Interaction::Next { next, .. } => from == next.into(),
+                _ => false,
+            })).map(|&(obstacle, _)| obstacle)))
+    }
+
     fn hold_entry_while_ring_is_full(&mut self) {
         let own_id: LaneLikeID = self.id_as();
         self.microtraffic.obstacles.retain(|&(_, from)| from != own_id);
@@ -292,6 +322,23 @@ impl Lane {
             if full { self.microtraffic.obstacles.push((Obstacle::standing_at(line), own_id)); }
         }
     }
+}
+
+/// A car that just changed lanes goes on along the road: an outdated route can
+/// point back to the lane it came from, and the car would hop to and fro forever.
+fn not_straight_back(interactions: &[Interaction], hop: usize, from: Option<LaneLikeID>) -> usize {
+    let back = match interactions.get(hop) {
+        Some(&Interaction::Switch { via, .. }) => {
+            let via: LaneLikeID = via.into();
+            from == Some(via)
+        }
+        _ => false,
+    };
+    if !back { return hop; }
+    interactions.iter().position(|interaction| match *interaction {
+        Interaction::Next { .. } => true,
+        _ => false,
+    }).unwrap_or(hop)
 }
 
 impl LaneLike for Lane {
@@ -313,6 +360,11 @@ impl LaneLike for Lane {
                 hold.locked = false;
                 ActiveMobilityID::global_first(world).crossing_locked(hold.id, own_id, false, world);
             }
+        }
+        // Nobody drives off into the side of a car or bus that is passing by.
+        if _from.is_none() && self.microtraffic.cars.iter().any(|other| other.front() + 0.5 > car.rear() && other.rear() < car.front() + 0.5) {
+            self.microtraffic.joining.push(car);
+            return;
         }
         if _from.is_none() && car.vehicle.is_some() && self.pathfinding.location.is_none(){
             car.trip.finish(TripResult{location_now:Some(self.id_as()),fate:TripFate::NoRoute},world);return;
@@ -347,6 +399,9 @@ impl LaneLike for Lane {
 
                 (maybe_hop, false)
             };
+
+        let maybe_next_hop_interaction = maybe_next_hop_interaction
+            .map(|hop| not_straight_back(&self.connectivity.interactions, hop, _from));
 
         if maybe_next_hop_interaction.is_some() || almost_there {
             if _from.is_none() && ::economy::demand_trace::enabled() {
@@ -507,9 +562,10 @@ impl Temporal for Lane {
 
         // TODO: this is just a hacky way to update new lanes about existing lane's green
         if old_green != self.microtraffic.green || do_traffic {
+            let open = self.lets_cars_in();
             for interaction in &self.connectivity.interactions {
                 if let Interaction::Previous { previous, .. } = *interaction {
-                    previous.on_signal_changed(self.id, self.microtraffic.green, world);
+                    previous.on_signal_changed(self.id, open, world);
                 }
             }
         }
@@ -529,6 +585,9 @@ impl Temporal for Lane {
 
         if do_traffic {
             if on_roundabout { self.hold_entry_while_ring_is_full(); }
+            let roundabout_speed = if on_roundabout {
+                ROUNDABOUT_SPEED * ::transport::transport_planning::roundabout::speed_on(&self.construction.path)
+            } else { ROUNDABOUT_SPEED };
             // TODO: optimize using BinaryHeap?
             self.microtraffic
                 .obstacles
@@ -550,7 +609,7 @@ impl Temporal for Lane {
                 let car = &mut self.microtraffic.cars[c];
                 let normal_max_velocity = car.max_velocity;
                 if on_roundabout {
-                    car.max_velocity = car.max_velocity.min(ROUNDABOUT_SPEED);
+                    car.max_velocity = car.max_velocity.min(roundabout_speed);
                 }
                 let next_car_acceleration = intelligent_acceleration(car, &next_obstacle, 2.0);
 
@@ -1152,6 +1211,21 @@ fn obstacles_for_interaction(
                 .collect(),
         ),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod junction_tests {
+    use super::{can_clear_junction, Obstacle};
+    use ordered_float::OrderedFloat;
+    fn clear(position: f32, velocity: f32) -> bool {
+        can_clear_junction(14.0, &[], Some(Obstacle { position: OrderedFloat(position), velocity, max_velocity: 20.0 }).into_iter())
+    }
+    #[test] fn a_junction_stays_free_when_the_road_behind_it_is_full() {
+        assert!(!clear(20.0, 0.0), "no room behind the junction");
+        assert!(clear(20.0, 8.0), "traffic that drives on makes room");
+        assert!(clear(40.0, 0.0), "there is room for a bus");
+        assert!(can_clear_junction(14.0, &[], None.into_iter()), "an empty road");
     }
 }
 

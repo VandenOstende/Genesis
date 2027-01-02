@@ -42,5 +42,5 @@ function buildStopInstances(stops){
     }
     return Object.fromEntries(Object.entries(out).map(([k,v])=>[k,new Float32Array(v)]));
 }
-const lineStops=transit=>((transit&&transit.lines)||[]).flatMap(l=>l.stops.map(s=>({...s,color:l.color,bad:!s.on_road})));
+const lineStops=transit=>((transit&&transit.lines)||[]).flatMap(l=>l.stops.map(s=>({...s,color:l.color,bad:!s.on_road||s.reaches_next===false})));
 module.exports={meshes,buildBusInstances,buildStopInstances,lineStops,colorOf,cssOf};

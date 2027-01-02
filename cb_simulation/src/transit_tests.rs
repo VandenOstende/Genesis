@@ -7,6 +7,7 @@ use economy::resources::Resource;
 use land_use::buildings::BuildingStyle;
 use planning::CBGestureIntent;
 use transport::pathfinding::trip::{take_vertical_test_results, TripFate};
+use transport::transport_planning::{RoadLaneConfig, RoadSurface};
 use transport::transit::{BusLineIntent, Line, RiderPhase, Transit};
 
 /// A stop beside the lane that leads away from the centre.
@@ -152,5 +153,26 @@ fn nobody_takes_a_bus_that_is_slower() {
             trips += take_vertical_test_results().iter().filter(|r| matches!(r.1, TripFate::Success(_))).count();
             trips >= 3
         });
+    });
+}
+
+/// The player widens the road at two stops, and makes it narrow again.
+#[test]
+fn a_line_keeps_running_when_its_road_changes() {
+    on_thread(|| {
+        let (gestures, _) = town(1, 2);
+        let narrow = gestures[1].clone();
+        let mut wide = narrow.clone();
+        if let CBGestureIntent::Road(ref mut road) = wide.1.intent { road.lane_config = RoadLaneConfig::bounded(3, 3, RoadSurface::Asphalt); } else { panic!("a road"); }
+        let mut city = City::new(gestures, 4);
+        let at = |s: &Seen| only_line(s).stops[0].at.map(|at| at.0);
+        let running = |s: &Seen| !transit(s).lines.is_empty() && only_line(s).is_operating() && buses_on(s) == 2;
+        let first = at(&city.until("two buses", 20_000, |s, _| running(s)));
+        city.implement(vec![wide]);
+        let second = at(&city.until("running on the wide road", 20_000, |s, _| running(s) && at(s) != first));
+        let mut city = city.reopen();
+        city.implement(vec![narrow]);
+        city.until("running on the narrow road", 20_000, |s, _| running(s) && at(s) != second);
+        city.until("a passenger", 260_000, |s, _| only_line(s).carried > 0);
     });
 }

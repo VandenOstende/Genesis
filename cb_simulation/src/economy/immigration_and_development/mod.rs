@@ -113,6 +113,7 @@ impl Sleeper for ImmigrationManager {
                 let grain_farm_share = 0.2; //0.0016;
                 let mill_share = 0.2; //0.001;
                 let bakery_share = 0.2; //0.01;
+                let town_share = 0.1;
 
                 let total_share = family_share
                     + grocery_share
@@ -120,7 +121,8 @@ impl Sleeper for ImmigrationManager {
                     + veg_farm_share
                     + grain_farm_share
                     + mill_share
-                    + bakery_share;
+                    + bakery_share
+                    + town_share;
 
                 let dot = seed(current_instant).gen_range(0.0, total_share);
 
@@ -149,8 +151,11 @@ impl Sleeper for ImmigrationManager {
                         + mill_share
                 {
                     HouseholdTypeToSpawn::Mill
-                } else {
+                } else if dot < total_share - town_share {
                     HouseholdTypeToSpawn::Bakery
+                } else {
+                    // Work and goods outside the city, where its roads lead out.
+                    HouseholdTypeToSpawn::NeighboringTownTrade
                 };
 
                 // Mills and bakeries take turns with the first shop.
@@ -187,8 +192,12 @@ impl Sleeper for ImmigrationManager {
             }
             ImmigrationManagerState::FindingBuilding(household_type_to_spawn) => {
                 // didn't find a building in time
-                self.development_manager
-                    .try_develop(building_style_for(household_type_to_spawn), self.has_shop, world);
+                if let HouseholdTypeToSpawn::NeighboringTownTrade = household_type_to_spawn {
+                    // These come with the roads, never with a zone.
+                } else {
+                    self.development_manager
+                        .try_develop(building_style_for(household_type_to_spawn), self.has_shop, world);
+                }
 
                 ImmigrationManagerState::Idle
             }

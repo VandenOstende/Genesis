@@ -257,9 +257,15 @@ impl Sleeper for Building {
                 self.id,
                 world,
             );
+            // A neighboring town lies around the very end of a road, not beside it.
+            let front = if self.style == BuildingStyle::NeighboringTownConnection {
+                self.lot.center_point()
+            } else {
+                self.lot.best_road_connection().0
+            };
             LaneID::global_broadcast(world).try_reconnect_building(
                 self.id,
-                self.lot.best_road_connection().0,
+                front,
                 world,
             );
             TimeID::local_first(world).wake_up_in(

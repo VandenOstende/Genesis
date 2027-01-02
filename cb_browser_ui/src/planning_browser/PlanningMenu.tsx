@@ -16,14 +16,14 @@ import { activePathIntent } from './activePaths';
 import type { PlanningMode } from './Planning';
 import { DEFAULT_ROAD_PRESET, getRoadPreset, selectedSurface, selectedVertical, roadIntentForPreset } from './roadPresets';
 
-export function PlanningMenu({ state, planningMode, setPlanningMode, intent, setIntent, resetGesture, drawing, roadEdit, setRoadEdit, busy, canInspect, status, cancelDrawing }) {
+export function PlanningMenu({ state, planningMode, setPlanningMode, intent, setIntent, resetGesture, drawing, roadEdit, setRoadEdit, roadPieces, setRoadPieces, busy, canInspect, status, cancelDrawing }) {
     return <ToToolPortal>
         <Toolbar id="main-toolbar"
             options={{inspection:{description:"Inspection",disabled:drawing||(busy&&!canInspect)},roads:{description:"Roads",disabled:drawing||busy},roundabout:typeof window.cbRustBrowser.roundabout_visual==='function'?{description:"Roundabouts",disabled:drawing||busy}:null,zoning:{description:"Zones",disabled:drawing||busy},buildings:typeof window.cbRustBrowser.plot_designs==='function'?{description:"Civic and park buildings",disabled:drawing||busy}:null,parking:typeof window.cbRustBrowser.parking_visual==='function'?{description:"Parking",disabled:drawing||busy}:null,paths:typeof window.cbRustBrowser.new_active_path_intent==='function'?{description:"Paths",color:"#b8a78a",disabled:drawing||busy}:null,buses:typeof window.cbRustBrowser.snap_bus_stop==='function'?{description:"Buses",disabled:drawing||busy}:null,bulldozer:{description:"Bulldozer",disabled:drawing||busy}}}
             value={planningMode||'inspection'}
             onChange={mode=>{
                 if(drawing||(busy&&!(mode==='inspection'&&canInspect)))return;
-                setPlanningMode(mode==='inspection'?null:mode);setRoadEdit(false);
+                setPlanningMode(mode==='inspection'?null:mode);setRoadEdit(false);setRoadPieces(false);
                 setIntent(mode==='roads'?roadIntentForPreset(window.cbRustBrowser,DEFAULT_ROAD_PRESET.id):mode==='zoning'?{Zone:window.cbRustBrowser.new_zone_intent('Residential')}:mode==='parking'?{Parking:{corners:[]}}:mode==='paths'?activePathIntent(window.cbRustBrowser,'Foot'):null);
             }} />
         {planningMode!=="roads" && state.transport?.rendering?.tunnelCutaway && <div className="cb-direct-status" role="status">
@@ -37,7 +37,7 @@ export function PlanningMenu({ state, planningMode, setPlanningMode, intent, set
             <button type="button" disabled title="Redo of built infrastructure is not yet available">Redo (WIP)</button>
         </div>}
         {planningMode === "roads" &&
-            <RoadPresetCatalog intent={intent} drawing={drawing||busy} roadEdit={roadEdit} onEdit={setRoadEdit}
+            <RoadPresetCatalog intent={intent} drawing={drawing||busy} roadEdit={roadEdit} onEdit={edit=>{setRoadPieces(false);setRoadEdit(edit);}} pieces={roadPieces} onPieces={()=>{setRoadEdit(false);setRoadPieces(true);}}
                 onSelect={id => {
                     if (drawing||busy) return;
                     const nextIntent = roadIntentForPreset(window.cbRustBrowser, id, selectedSurface(intent),selectedVertical(intent));

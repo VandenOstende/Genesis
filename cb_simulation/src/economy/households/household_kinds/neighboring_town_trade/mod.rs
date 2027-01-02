@@ -3,12 +3,13 @@ use cb_time::actors::{Temporal, TemporalID, TimeID};
 use cb_time::units::{TimeOfDay, TimeOfDayRange, Duration, Instant, Ticks};
 use economy::resources::Resource;
 use economy::resources::Resource::*;
-use economy::market::{Deal, EvaluationRequester, EvaluationRequesterID, EvaluatedSearchResult};
+use economy::market::{EvaluationRequester, EvaluationRequesterID, EvaluatedSearchResult};
 use land_use::buildings::BuildingID;
 use transport::pathfinding::RoughLocationID;
 use transport::pathfinding::trip::{TripListener, TripListenerID, TripID, TripResult};
 
 use economy::households::{Household, HouseholdID, HouseholdCore, MemberIdx, Offer};
+use economy::households::offers::Shift;
 
 #[derive(Compact, Clone)]
 pub struct NeighboringTownTrade {
@@ -26,169 +27,20 @@ impl NeighboringTownTrade {
     ) -> Self {
         time.wake_up_in(Ticks(0), id.into(), world);
 
-        let offers = vec![
-            Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(5, 0, 15, 0),
-                Deal::new(Some((Resource::Money, 50.0)), Duration::from_hours(5)),
-                300,
-                false,
-            ),
-            // Offer::new(
-            //     MemberIdx(0),
-            //     TimeOfDayRange::new(7, 0, 20, 0),
-            //     Deal::new(
-            //         vec![(Entertainment, 5.0), (Money, -10.0)],
-            //         Duration::from_minutes(30),
-            //     ),
-            //     10,
-            //     false
-            // ),
-            // Offer::new(
-            //     MemberIdx(0),
-            //     TimeOfDayRange::new(7, 0, 20, 0),
-            //     Deal::new(
-            //         vec![(Services, 5.0), (Money, -10.0)],
-            //         Duration::from_minutes(30),
-            //     ),
-            //     10,
-            //     false
-            // ),
-            Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(7, 0, 20, 0),
-                Deal::new(
-                    vec![(Groceries, 30.0), (Money, -30.0 * 2.7)],
-                    Duration::from_minutes(30),
-                ),
-                32,
-                false,
-            ),
-            Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(7, 0, 20, 0),
-                Deal::new(
-                    vec![(Resource::Produce, 20.0), (Resource::Money, -20.0 * 1.3)],
-                    Duration::from_minutes(10),
-                ),
-                8,
-                false,
-            ),
-            Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(7, 0, 20, 0),
-                Deal::new(
-                    vec![(Resource::Grain, 200.0), (Resource::Money, -200.0 * 0.13)],
-                    Duration::from_minutes(10),
-                ),
-                8,
-                false,
-            ),
-            Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(7, 0, 20, 0),
-                Deal::new(
-                    vec![(Resource::Flour, 200.0), (Resource::Money, -200.0 * 0.3)],
-                    Duration::from_minutes(10),
-                ),
-                8,
-                false,
-            ),
-            Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(7, 0, 20, 0),
-                Deal::new(
-                    vec![
-                        (Resource::BakedGoods, 100.0),
-                        (Resource::Money, -100.0 * 2.5),
-                    ],
-                    Duration::from_minutes(10),
-                ),
-                60,
-                false,
-            ),
-            Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(7, 0, 20, 0),
-                Deal::new(
-                    vec![(Resource::Meat, 5.0), (Resource::Money, -5.0 * 3.0)],
-                    Duration::from_minutes(10),
-                ),
-                8,
-                false,
-            ),
-            Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(7, 0, 20, 0),
-                Deal::new(
-                    vec![
-                        (Resource::DairyGoods, 10.0),
-                        (Resource::Money, -10.0 * 1.31),
-                    ],
-                    Duration::from_minutes(10),
-                ),
-                8,
-                false,
-            ),
-            /* Offer::new(
-             *     MemberIdx(0),
-             *     TimeOfDayRange::new(7, 0, 20, 0),
-             *     Deal::new(
-             *         vec![(Wood, 30.0), (Money, -10.0)],
-             *         Duration::from_minutes(10),
-             *     ),
-             *     10,
-             *     false
-             * ),
-             * Offer::new(
-             *     MemberIdx(0),
-             *     TimeOfDayRange::new(7, 0, 20, 0),
-             *     Deal::new(
-             *         vec![(Furniture, 5.0), (Money, -100.0)],
-             *         Duration::from_minutes(10),
-             *     ),
-             *     10,
-             *     false
-             * ),
-             * Offer::new(
-             *     MemberIdx(0),
-             *     TimeOfDayRange::new(7, 0, 20, 0),
-             *     Deal::new(
-             *         vec![(TextileGoods, 30.0), (Money, -30.0)],
-             *         Duration::from_minutes(10),
-             *     ),
-             *     10,
-             *     false
-             * ),
-             * Offer::new(
-             *     MemberIdx(0),
-             *     TimeOfDayRange::new(7, 0, 20, 0),
-             *     Deal::new(
-             *         vec![(Clothes, 5.0), (Money, -50.0)],
-             *         Duration::from_minutes(10),
-             *     ),
-             *     10,
-             *     false
-             * ),
-             * Offer::new(
-             *     MemberIdx(0),
-             *     TimeOfDayRange::new(7, 0, 20, 0),
-             *     Deal::new(
-             *         vec![(Devices, 5.0), (Money, -100.0)],
-             *         Duration::from_minutes(10),
-             *     ),
-             *     10,
-             *     false
-             * ), */
-        ];
-
         NeighboringTownTrade {
             id,
             town,
-            core: HouseholdCore::new(id.into(), world, 10, town.into(), offers.into()),
+            core: HouseholdCore::new(id.into(), world, 10, town.into(), Self::offers().into()),
         }
     }
 }
+
+/// The city comes first: a job there pays better and its goods cost less, so
+/// people only leave the city for what it does not have.
+const WAGE: f32 = 65.0;
+const DEARER: f32 = 1.3;
+/// Minutes: the town itself lies further away than the edge of the map.
+const BEYOND: usize = 40;
 
 impl Household for NeighboringTownTrade {
     fn can_use_parking(&self)->bool{false}
@@ -211,6 +63,26 @@ impl Household for NeighboringTownTrade {
     fn supplier_shared(_: Resource) -> bool {
         true
     }
+
+    // The order is part of every saved city: only add at the end.
+    fn offers() -> Vec<Offer> {
+        let wholesale = TimeOfDayRange::new(0, 0, 23, 59);
+        vec![
+            Offer::job_for(WAGE, Shift::Day, 300),
+            Offer::goods(Groceries, 30.0, 2.7 * DEARER, TimeOfDayRange::new(7, 0, 22, 0), 30 + BEYOND, 32),
+            Offer::goods(Produce, 20.0, 1.3 * DEARER, wholesale, 10 + BEYOND, 8),
+            Offer::goods(Grain, 200.0, 0.13 * DEARER, wholesale, 10 + BEYOND, 8),
+            Offer::goods(Flour, 200.0, 0.3 * DEARER, wholesale, 10 + BEYOND, 8),
+            Offer::goods(BakedGoods, 100.0, 2.5 * DEARER, wholesale, 10 + BEYOND, 60),
+            Offer::goods(Meat, 5.0, 3.0 * DEARER, wholesale, 10 + BEYOND, 8),
+            Offer::goods(DairyGoods, 10.0, 1.31 * DEARER, wholesale, 10 + BEYOND, 8),
+            Offer::job_for(WAGE, Shift::Evening, 60),
+            Offer::job_for(WAGE, Shift::Night, 60),
+        ]
+    }
+
+    /// Whoever lives in the neighboring town and works there is not simulated.
+    fn serves_only_visitors() -> bool { true }
 
     fn importance(_: Resource, _: TimeOfDay) -> f32 {
         1.0

@@ -9,7 +9,7 @@ import { isPlotted } from './plots';
 
 const red = new Float32Array([0,0,0,1,0,1.0,0.015,0.01]);
 const orange = new Float32Array([0,0,0,1,0,1.0,0.18,0.015]);
-const categories = [['Road','Roads'], ['Roundabout','Roundabouts'], ['Zone','Zones'], ['Building','Building lots'], ['Parking','Parking lots'], ['ActivePath','Paths']];
+const categories = [['Piece','Road pieces'], ['Road','Whole roads'], ['Roundabout','Roundabouts'], ['Zone','Zones'], ['Building','Building lots'], ['Parking','Parking lots'], ['ActivePath','Paths']];
 
 export function BulldozerTool({state, projectId, active, latestMode,tx,kind,setKind,onRoundaboutRemoved,onPlotRemoved}) {
     const [hover, setHover] = useState<{id:string|null,status:string}>({id:null,status:'empty'});
@@ -66,7 +66,7 @@ export function BulldozerTool({state, projectId, active, latestMode,tx,kind,setK
             selected. Undo and redo rebuild them from real history. */}
         {pending.length > 0 && <RenderLayer renderOrder={renderOrder.gestureInteractables} decal={true}
             batches={pending.map(p=>({mesh:p.mesh,instances:red}))} />}
-        {active && available && <>
+        {active && available && kind !== 'Piece' && <>
             {hoverMesh && <RenderLayer renderOrder={renderOrder.gestureInteractables} decal={true}
                 batches={[{mesh:hoverMesh,instances:orange}]} />}
             <Interactive3DShape id="bulldozer-map" shape={{type:'everywhere'}} zIndex={9}
@@ -93,26 +93,26 @@ export function BulldozerTool({state, projectId, active, latestMode,tx,kind,setK
             <div className="cb-bulldozer-panel" id="bulldozer-tools">
                 <div className="cb-bulldozer-row" role="group" aria-label="Demolition category">
                     <strong>DEMOLITION</strong>
-                    {categories.map(([id,label])=><button type="button" key={id}
+                    {categories.filter(([id])=>id!=='Piece'||api?.road_pieces).map(([id,label])=><button type="button" key={id}
                         id={'bulldoze-'+id.toLowerCase()} aria-pressed={kind===id}
                         onClick={()=>{setKind(id);setHover({id:null,status:'empty'});setLastAction('');}}>{label}</button>)}
                     <span><b data-testid="bulldozer-pending">{count}</b> pending</span>
                 </div>
-                <div className="cb-bulldozer-status" aria-live="polite">
+                {kind !== 'Piece' && <div className="cb-bulldozer-status" aria-live="polite">
                     {!available ? 'Demolition requires matching updated browser and server.' :
                         isQueued ? 'Waiting for updated plan...' :
                         hover.status==='ambiguous' ? 'Multiple objects overlap here. Choose a clear part of the desired object.' :
                         hover.status==='selected' ? 'Click the outlined '+(kind==='ActivePath'?'path':kind.toLowerCase())+' to remove immediately.' :
                         lastAction || 'Hover over an object in the chosen category, then click to remove immediately.'}
-                </div>
-                <div className="cb-bulldozer-hint">
+                </div>}
+                {kind !== 'Piece' && <div className="cb-bulldozer-hint">
                     {kind === 'Road' ? 'Removes the whole drawn road; use a clear section, not a crossing.' :
                      kind === 'Roundabout' ? 'Removes the roundabout; its roads meet in an ordinary junction again.' :
                      kind === 'Zone' ? 'Removes the entire zoning designation; existing buildings are separate.' :
                      kind === 'Parking' ? 'Removes the selected parking lot and releases its footprint for redevelopment.' :
                      kind === 'ActivePath' ? 'Removes the selected walking or cycling path, not nearby roads.' : 'Removes the selected building lot; households leave and the lot can redevelop if still zoned. Buildings you placed yourself do not come back.'}
                     {' '}Clicking applies demolition directly.
-                </div>
+                </div>}
             </div>
         </ToToolPortal>}
     </>;

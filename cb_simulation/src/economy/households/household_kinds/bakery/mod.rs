@@ -3,10 +3,11 @@ use cb_time::units::{TimeOfDay, TimeOfDayRange, Duration, Ticks};
 use cb_time::actors::TimeID;
 use economy::resources::Resource;
 use economy::resources::Resource::*;
-use economy::market::{Deal, EvaluationRequester, EvaluationRequesterID, EvaluatedSearchResult};
+use economy::market::{EvaluationRequester, EvaluationRequesterID, EvaluatedSearchResult};
 use land_use::buildings::BuildingID;
 
 use economy::households::{Household, HouseholdID, HouseholdCore, MemberIdx, Offer};
+use economy::households::offers::Shift;
 
 #[derive(Compact, Clone)]
 pub struct Bakery {
@@ -27,29 +28,7 @@ impl Bakery {
                 world,
                 1,
                 site.into(),
-                vec![
-                    Offer::new(
-                        MemberIdx(0),
-                        TimeOfDayRange::new(7, 0, 20, 0),
-                        Deal::new(
-                            vec![
-                                (Resource::BakedGoods, 100.0),
-                                (Resource::Money, -100.0 * 2.5),
-                            ],
-                            Duration::from_minutes(10),
-                        ),
-                        30,
-                        false,
-                    ),
-                    Offer::new(
-                        MemberIdx(0),
-                        TimeOfDayRange::new(5, 0, 15, 0),
-                        Deal::new(Some((Resource::Money, 50.0)), Duration::from_hours(5)),
-                        3,
-                        false,
-                    ),
-                ]
-                .into(),
+                Self::offers().into(),
             ),
         }
     }
@@ -83,11 +62,23 @@ impl Household for Bakery {
         true
     }
 
+    // The order is part of every saved city: only add at the end.
+    fn offers() -> Vec<Offer> {
+        vec![
+            Offer::goods(BakedGoods, 100.0, 2.5, TimeOfDayRange::new(0, 0, 20, 0), 10, 30),
+            Offer::job(Shift::Day, 3),
+            Offer::job(Shift::Night, 2),
+        ]
+    }
+
+    /// Who fetches supplies brings them back.
+    fn returns_to_site() -> bool { true }
+
     fn importance(resource: Resource, time: TimeOfDay) -> f32 {
         let hour = time.hours_minutes().0;
 
         let bihourly_importance = match resource {
-            Flour | DairyGoods => Some([0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0]),
+            Flour | DairyGoods => Some([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
             _ => None,
         };
 

@@ -3,7 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const ui=path.join(__dirname,'..','cb_browser_ui','src');
-const {ribbon,lineStatus}=require(path.join(ui,'planning_browser','busLines.js'));
+const {ribbon,lineStatus,busSummary}=require(path.join(ui,'planning_browser','busLines.js'));
 const {meshes,buildBusInstances,buildStopInstances,lineStops}=require(path.join(ui,'transport_browser','busMesh.js'));
 const context={};vm.runInNewContext(fs.readFileSync(path.join(ui,'planning_browser','directTransaction.js'),'utf8').replace('export class DirectTransaction','globalThis.DirectTransaction=class DirectTransaction'),context);
 
@@ -31,7 +31,15 @@ test('buses and stops get one valid instance per part',()=>{
     const stops=lineStops({lines:[{color:1,stops:[stop,{...stop,on_road:false}]}]});
     assert.deepEqual(stops.map(s=>s.bad),[false,true]);
     assert.equal(buildStopInstances(stops).sign.length,16);
+    assert.deepEqual(lineStops({lines:[{color:1,stops:[{...stop,reaches_next:false}]}]}).map(s=>s.bad),[true],'a stop without a way on is marked');
     assert.equal(lineStops(undefined).length,0);
+});
+test('the summary counts buses and names every line that stands still',()=>{
+    const stop={waiting:2,on_road:true,reaches_next:true},line={line:'a',operating:true,stops:[stop,stop],buses:1,buses_wanted:2,riding:3,carried:9};
+    const all=busSummary({lines:[line,{...line,line:'b',operating:false,buses:0,stops:[{...stop,on_road:false},stop]}]});
+    assert.deepEqual([all.lines,all.buses,all.wanted,all.riding,all.waiting],[2,1,4,6,8]);
+    assert.deepEqual(all.stopped.map(l=>l.text),['Line 2: Stop 1 is no longer beside a road.']);
+    assert.equal(busSummary(undefined).lines,0);
 });
 test('the status names the first thing that stops a line',()=>{
     const stop={waiting:2,on_road:true,reaches_next:true},line={stops:[stop,stop],buses:1,buses_wanted:2,riding:3,carried:9};

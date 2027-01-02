@@ -10,6 +10,16 @@ const LOG_T: &str = "Pathfinding";
 
 use cb_util::log::{debug};
 
+/// Lanes that send cars to each other in a circle see their distance grow
+/// with every round. Beyond this, there is no real road to the destination.
+const FURTHEST_ROUTE: f32 = 100_000.0;
+
+/// A shorter way is better, and the link a route was learned from knows when
+/// that route became longer.
+fn replaces(known: &StoredRoutingEntry, new_distance: f32, from: LinkID) -> bool {
+    new_distance < known.distance || (known.learned_from == from && new_distance > known.distance + 0.1)
+}
+
 pub trait Link: Actor {
     fn core(&self) -> &PathfindingCore;
     fn core_mut(&mut self) -> &mut PathfindingCore;
@@ -146,12 +156,14 @@ pub trait Link: Actor {
             self.core()
                 .routes
                 .pairs()
+                // Two neighbouring lanes must never both send a car to each other.
+                .filter(|&(_, stored_entry)| stored_entry.learned_from != requester)
                 .map(|(&destination, &stored_entry)| {
                     (
                         destination,
                         CommunicatedRoutingEntry {
                             distance: stored_entry.distance + connection_cost,
-                            distance_hops: stored_entry.distance_hops + 1,
+                            distance_hops: stored_entry.distance_hops.saturating_add(1),
                         },
                     )
                 })
@@ -169,6 +181,7 @@ pub trait Link: Actor {
         world: &mut World,
     ) {
         if let Some(from_connection_idx) = self.map_connected_link_to_idx(from) {
+            let mut lost = CVec::<Location>::new();
             for (
                 &destination,
                 &CommunicatedRoutingEntry {
@@ -189,9 +202,11 @@ pub trait Link: Actor {
                         .core()
                         .routes
                         .get(destination)
-                        .map(|&StoredRoutingEntry { distance, .. }| new_distance < distance)
+                        .map(|known| replaces(known, new_distance, from))
                         .unwrap_or(true);
-                    if insert {
+                    if insert && new_distance > FURTHEST_ROUTE {
+                        if self.core().routes.contains_key(destination) { lost.push(destination); }
+                    } else if insert {
                         self.core_mut().routes.insert(
                             destination,
                             StoredRoutingEntry {
@@ -205,6 +220,11 @@ pub trait Link: Actor {
                     }
                 }
             }
+            for &destination in lost.iter() {
+                self.core_mut().routes.remove(destination);
+                self.after_route_forgotten(destination, world);
+            }
+            self.core_mut().tell_to_forget_next_tick.extend(lost.iter().cloned());
         } else {
             debug(
                 LOG_T,
@@ -229,7 +249,7 @@ pub trait Link: Actor {
                 forgotten_routes.push(destination_to_forget);
             }
         }
-        self.core_mut().tell_to_forget_next_tick = forgotten_routes;
+        self.core_mut().tell_to_forget_next_tick.extend(forgotten_routes.iter().cloned());
     }
 
     fn join_landmark(

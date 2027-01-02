@@ -3,15 +3,22 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const dir=path.join(__dirname,'..','cb_browser_ui','src','planning_browser');
-const {SIZES,entries,settled,snapToRoundabout}=require(path.join(dir,'roundabouts.js'));
+const {radiusAt,leastRadius,entries,settled,snapToRoundabout}=require(path.join(dir,'roundabouts.js'));
 const {pick,candidates}=require(path.join(dir,'bulldozer.js'));
 const context={};vm.runInNewContext(fs.readFileSync(path.join(dir,'directTransaction.js'),'utf8').replace('export class DirectTransaction','globalThis.DirectTransaction=class DirectTransaction'),context);
 const ring=(x=0,y=0,radius=24)=>({Roundabout:{center:[x,y],radius}});
 const road={Road:{vertical:'Ground',path:{corners:[{position:[0,0]},{position:[100,0]}]}}};
 
-test('sizes stay inside what the simulation accepts',()=>{
-    for(const s of SIZES)assert.ok(s.radius>=16&&s.radius<=40);
-    assert.equal(new Set(SIZES.map(s=>s.id)).size,SIZES.length);
+test('the ring follows the pointer in whole metres within the limits',()=>{
+    assert.equal(radiusAt([10,0],[10,24.4],[16,40]),24);
+    assert.equal(radiusAt([10,0],[11,0],[16,40]),16);
+    assert.equal(radiusAt([10,0],[11,0],[20,40]),20);
+    assert.equal(radiusAt([10,0],[500,0],[16,40]),40);
+});
+test('a new ring starts at the smallest size that fits',()=>{
+    assert.equal(leastRadius(()=>true,[16,40]),16);
+    assert.equal(leastRadius(r=>r>=27,[16,40]),28);
+    assert.equal(leastRadius(()=>false,[16,40]),16);
 });
 test('only existing gestures are passed to the site check',()=>{
     assert.deepEqual(entries({a:[{intent:ring()},'s'],b:[{intent:'Bulldozed'},'s'],c:null}).map(([id])=>id),['a']);
@@ -27,6 +34,7 @@ test('roads drawn onto a roundabout run to its centre',()=>{
     const master={a:[{intent:ring(10,20)},'s']};
     assert.deepEqual(snapToRoundabout(master,[30,30,0]),[10,20,0]);
     assert.equal(snapToRoundabout(master,[60,20,0]),null);
+    assert.equal(snapToRoundabout({a:[{intent:ring(0,0,8)},'s']},[16,0,0]),null,'a small ring has a small surround');
     assert.equal(snapToRoundabout({a:[{intent:'Bulldozed'},'s']},[10,20,0]),null);
 });
 test('the bulldozer offers roundabouts as their own category',()=>{

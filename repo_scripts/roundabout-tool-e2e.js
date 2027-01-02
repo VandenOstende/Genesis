@@ -16,7 +16,8 @@ fs.cpSync(ui,path.join(fixture,'cb_browser_ui','dist'),{recursive:true});fs.cpSy
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const free=port=>new Promise((resolve,reject)=>{const s=net.createConnection({host,port});s.setTimeout(800);s.once('connect',()=>{s.destroy();reject(Error('Port in use'));});s.once('error',e=>e.code==='ECONNREFUSED'?resolve():reject(e));s.once('timeout',()=>{s.destroy();reject(Error('Port state unknown'));});});
 const ok=message=>console.log('ok   '+message);
-function start(){const child=spawn(exe,['--mode','local','--bind',host+':'+http,'--bind-sim',host+':9999','--managed-stdin',save],{cwd:fixture,windowsHide:true,env:{...process.env,GENESIS_TRAFFIC_DEMAND_TRACE:'1'}});child.stdin.on('error',()=>{});const s={child,out:'',exit:null};child.stdout.on('data',d=>s.out+=d);child.stderr.on('data',d=>s.out+=d);s.done=new Promise((res,rej)=>{child.once('error',rej);child.once('exit',code=>{s.exit=code;res(code);});});return s;}
+// Optionally the city starts in an older build, to check that it still opens.
+function start(program=exe){const child=spawn(program,['--mode','local','--bind',host+':'+http,'--bind-sim',host+':9999','--managed-stdin',save],{cwd:fixture,windowsHide:true,env:{...process.env,GENESIS_TRAFFIC_DEMAND_TRACE:'1'}});child.stdin.on('error',()=>{});const s={child,out:'',exit:null};child.stdout.on('data',d=>s.out+=d);child.stderr.on('data',d=>s.out+=d);s.done=new Promise((res,rej)=>{child.once('error',rej);child.once('exit',code=>{s.exit=code;res(code);});});return s;}
 async function ready(s){for(let i=0;i<140;i++){if(s.exit!==null)throw Error(s.out);if(s.out.includes('Simulation running.')&&fs.existsSync(marker)){try{if((await fetch(address,{signal:AbortSignal.timeout(1000)})).ok)return;}catch(_){}}await delay(250);}throw Error('Server not ready');}
 async function stop(s){if(s.exit===null)s.child.stdin.end('stop\n');const code=await s.done;fs.appendFileSync(path.join(fixture,'server.log'),s.out+'\n---- END RUN ----\n');assert.equal(code,0,s.out.slice(-3000));assert.ok(s.out.includes('City closed cleanly.'));assert.ok(!fs.existsSync(marker));}
 async function camera(page,target,distance,pitch=.48){await page.evaluate(c=>window.cbReactApp.boundSetState(s=>window.update(s,{camera:{target:{$set:c.target},distance:{$set:c.distance},pitch:{$set:Math.PI*c.pitch},heading:{$set:Math.PI*.5}}})),{target:[...target,0],distance,pitch});await delay(400);}
@@ -60,7 +61,7 @@ async function ringTraffic(page,seconds,name){
 
 (async()=>{let server,browser;const launch=()=>chromium.launch({headless:true,...(process.env.GENESIS_BROWSER_PATH?{executablePath:process.env.GENESIS_BROWSER_PATH}:{})});
 try{
-    await free(http);await free(9999);server=start();await ready(server);browser=await launch();let {page,errors}=await client(browser);
+    await free(http);await free(9999);server=start(process.env.GENESIS_FIRST_SERVER_EXE||exe);await ready(server);browser=await launch();let {page,errors}=await client(browser);
     const block=(a,b)=>({zone:null,points:[[a[0],a[1]],[b[0],a[1]],[b[0],b[1]],[a[0],b[1]]]}),zone=(kind,a,b)=>({...block(a,b),zone:kind});
     const [ew]=await construct(page,[{road:true,points:[[-250,0],[250,0]]},{road:true,points:[[0,-250],[0,250]]}]);
     await construct(page,[
@@ -72,14 +73,21 @@ try{
 
     await page.locator('#roundabout').click();await readyTool(page);
     await move(page,[-60,60]);await says(page,'Connect at least one road');await shot(page,'01-not-here');ok('open ground is refused with a reason');
-    await move(page,[6,5]);await says(page,'Click to place');ok('the pointer snaps to the crossing');
-    await page.locator('#roundabout-build').isDisabled().then(d=>assert.ok(d));
-    await click(page,[6,5]);await says(page,'This roundabout fits');await shot(page,'02-preview');
-    await page.locator('#roundabout-cancel').click();assert.ok(await page.locator('#roundabout-build').isDisabled());
-    assert.ok(!Object.values(await master(page)).some(g=>g[0].intent.Roundabout));ok('cancel builds nothing');
-    await click(page,[6,5]);await page.locator('#roundabout-build').click();
+    await move(page,[6,5]);await says(page,'Click to place the centre');assert.ok(await page.locator('#roundabout-cancel').isDisabled());ok('the pointer snaps to the crossing');
+    const none=async()=>assert.ok(!Object.values(await master(page)).some(g=>g[0].intent.Roundabout));
+    await click(page,[6,5]);await says(page,'16 m across');await shot(page,'02-placed');
+    await move(page,[25,25]);await says(page,'70 m across');await shot(page,'02-larger');
+    await move(page,[90,60]);await says(page,'80 m across');await move(page,[17,17]);await says(page,'48 m across');await says(page,'click to build');
+    await none();ok('the first click places it, then the mouse sets the size');
+    // How long the game needs to follow the mouse.
+    const pace=await page.evaluate(()=>new Promise(r=>{const t=[];let last=performance.now();const f=()=>{const n=performance.now();t.push(n-last);last=n;t.length<90?requestAnimationFrame(f):r(t.sort((a,b)=>a-b));};requestAnimationFrame(f);window.__pace=t;}).then(t=>({median:t[45],worst:t[89]})));console.log('idle frame ms',pace);
+    const corners=await Promise.all([[14,14],[28,28]].map(p=>screen(page,p)));
+    const follow=page.evaluate(()=>new Promise(r=>{const t=[];let last=performance.now();const f=()=>{const n=performance.now();t.push(n-last);last=n;t.length<60?requestAnimationFrame(f):r(t.sort((a,b)=>a-b));};requestAnimationFrame(f);}).then(t=>({median:t[30],worst:t[59]})));
+    for(let i=0;i<40;i++){const k=i%20/20;await page.mouse.move(corners[0][0]+(corners[1][0]-corners[0][0])*k,corners[0][1]+(corners[1][1]-corners[0][1])*k);}console.log('sizing frame ms',await follow);
+    await page.locator('#roundabout-cancel').click();assert.ok(await page.locator('#roundabout-cancel').isDisabled());await none();ok('cancel builds nothing');
+    await click(page,[6,5]);await click(page,[17,17]);
     const first=await builtRing(page,[]);let r=(await intentOf(page,first)).Roundabout;
-    assert.ok(Math.hypot(...r.center)<.5,JSON.stringify(r));assert.equal(r.radius,24);ok('built on the crossing');
+    assert.ok(Math.hypot(...r.center)<.5,JSON.stringify(r));assert.equal(r.radius,24);ok('the second click builds that size on the crossing');
     await readyTool(page);await delay(1500);await move(page,[90,60]);await shot(page,'03-built');
     await page.waitForFunction(()=>document.querySelector('[data-testid=roundabouts-built]')?.textContent==='1');
     await move(page,[20,40]);
@@ -87,8 +95,13 @@ try{
     await page.locator('#roundabout-undo').click();
     await page.waitForFunction(id=>window.cbReactApp.state.planning.master.gestures[id][0].intent==='Bulldozed',first);ok('undo removes it again');
     await readyTool(page);await delay(800);await shot(page,'04-undone');
-    await click(page,[-3,4]);await says(page,'This roundabout fits');await page.locator('#roundabout-build').click();
-    const ring=await builtRing(page,[first]);await readyTool(page);ok('built again');
+    // Out in the open nothing can be built; a click further away starts over.
+    await click(page,[-60,70]);await click(page,[-60,95]);await says(page,'50 m across');await says(page,'Connect at least one road');
+    await click(page,[-3,4]);await says(page,'16 m across');ok('a size that does not fit is not built and can be moved');
+    await page.locator('#roundabout-cancel').click();
+    // In one movement: press, pull and let go.
+    await move(page,[-3,4]);await page.mouse.down();await page.mouse.move(...await screen(page,[-12,12]),{steps:4});await page.mouse.move(...await screen(page,[-17,17]),{steps:4});await says(page,'48 m across');await page.mouse.up();
+    const ring=await builtRing(page,[first]);assert.equal((await intentOf(page,ring)).Roundabout.radius,24);await readyTool(page);ok('pulling with the button held and letting go builds it too');
 
     await page.locator('#roads').click();await readyTool(page);
     const roads=async()=>Object.values(await master(page)).filter(g=>g[0].intent.Road).length,before=await roads();

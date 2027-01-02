@@ -23,6 +23,13 @@ pub struct Family {
     core: HouseholdCore,
 }
 
+const DAY_PEOPLE: f32 = 0.76;
+const EVENING_PEOPLE: f32 = 0.14;
+/// Of one person for a day, apart from groceries. Together that takes one and a
+/// half shifts a day for a family of three.
+const LIVING_COSTS: f32 = 32.0;
+const LARGEST_DEBT: f32 = 160.0;
+
 impl Family {
     pub fn move_into(
         id: FamilyID,
@@ -38,14 +45,7 @@ impl Family {
             world,
             n_members as usize,
             home.into(),
-            vec![Offer::new(
-                MemberIdx(0),
-                TimeOfDayRange::new(16, 0, 11, 0),
-                Deal::new(Some((Wakefulness, 3.0)), Duration::from_hours(1)),
-                1,
-                true,
-            )]
-            .into(),
+            Self::offers().into(),
         );
 
         core.used_offers.insert(
@@ -138,14 +138,28 @@ impl Household for Family {
         }
     }
 
+    fn offers() -> Vec<Offer> {
+        // One's own bed, at any hour.
+        vec![Offer::new(MemberIdx(0), TimeOfDayRange::new(0, 0, 23, 59), Deal::new(Some((Wakefulness, 3.0)), Duration::from_hours(1)), 1, true)]
+    }
+
+    /// Most people live by day, some get up in the afternoon and some work at
+    /// night. Nobody gets up at exactly the same time.
+    fn personal_time(&self, member: MemberIdx, time: TimeOfDay) -> TimeOfDay {
+        let mut rng = seed((self.id, member.as_idx(), 2u8));
+        let (who, later) = (rng.gen_range(0.0, 1.0), rng.gen_range(0.0, 3.0));
+        let hours = if who < DAY_PEOPLE { later } else if who < DAY_PEOPLE + EVENING_PEOPLE { later + 7.0 } else { later + 13.0 };
+        time.earlier_by(Duration::from_minutes((hours * 60.0) as usize))
+    }
+
     fn importance(resource: Resource, time: TimeOfDay) -> f32 {
         let hour = time.hours_minutes().0;
 
         let bihourly_importance = match resource {
             Wakefulness => Some([7, 7, 7, 7, 5, 5, 5, 5, 5, 5, 7, 7]),
             Satiety => Some([0, 0, 5, 5, 1, 5, 5, 1, 5, 5, 1, 1]),
-            Money => Some([0, 0, 3, 3, 5, 5, 5, 3, 3, 1, 1, 1]),
-            Groceries => Some([0, 0, 4, 4, 1, 4, 4, 4, 4, 4, 0, 0]),
+            Money => Some([0, 0, 1, 5, 5, 5, 5, 3, 3, 0, 0, 0]),
+            Groceries => Some([0, 0, 1, 3, 1, 4, 4, 4, 5, 5, 3, 0]),
             _ => None,
         };
 
@@ -168,6 +182,13 @@ impl Household for Family {
     }
 
     fn decay(&mut self, dt: Duration, _: &mut World) {
+        {
+            // Nobody gets deeper into debt than a few days of work can solve.
+            let money = self.core.resources.mut_entry_or(Money, 0.0);
+            if *money > -LARGEST_DEBT {
+                *money -= LIVING_COSTS * self.core.member_tasks.len() as f32 * dt.as_days();
+            }
+        }
         for (i, member_resources) in self.core.member_resources.iter_mut().enumerate() {
             {
                 let individuality = seed((self.id, i)).gen_range(0.8, 1.2);

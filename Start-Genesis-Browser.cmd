@@ -2,7 +2,7 @@
 setlocal
 set "ROOT=%~dp0"
 set "PATH=%ROOT%.rust-tools\mingw\mingw64\bin;%PATH%"
-set "GENESIS_RUNTIME=%ROOT%target\manager-runtime-v14-genesis-alpha-4"
+set "GENESIS_RUNTIME=%ROOT%target\manager-runtime-v14-genesis-alpha-4-verkeer"
 set "GENESIS_MANAGER_HOST=127.0.0.18"
 set "GENESIS_MANAGER_PORT=1261"
 set "GENESIS_GAME_PORT=1260"

@@ -3,10 +3,11 @@ use cb_time::units::{TimeOfDay, TimeOfDayRange, Duration, Ticks};
 use cb_time::actors::TimeID;
 use economy::resources::Resource;
 use economy::resources::Resource::*;
-use economy::market::{Deal, EvaluationRequester, EvaluationRequesterID, EvaluatedSearchResult};
+use economy::market::{EvaluationRequester, EvaluationRequesterID, EvaluatedSearchResult};
 use land_use::buildings::BuildingID;
 
 use economy::households::{Household, HouseholdID, HouseholdCore, MemberIdx, Offer};
+use economy::households::offers::Shift;
 
 #[derive(Compact, Clone)]
 pub struct CowFarm {
@@ -27,39 +28,7 @@ impl CowFarm {
                 world,
                 1,
                 site.into(),
-                vec![
-                    Offer::new(
-                        MemberIdx(0),
-                        TimeOfDayRange::new(7, 0, 20, 0),
-                        Deal::new(
-                            vec![(Resource::Meat, 5.0), (Resource::Money, -5.0 * 3.0)],
-                            Duration::from_minutes(10),
-                        ),
-                        4,
-                        false,
-                    ),
-                    Offer::new(
-                        MemberIdx(0),
-                        TimeOfDayRange::new(7, 0, 20, 0),
-                        Deal::new(
-                            vec![
-                                (Resource::DairyGoods, 10.0),
-                                (Resource::Money, -10.0 * 1.31),
-                            ],
-                            Duration::from_minutes(10),
-                        ),
-                        4,
-                        false,
-                    ),
-                    Offer::new(
-                        MemberIdx(0),
-                        TimeOfDayRange::new(5, 0, 15, 0),
-                        Deal::new(Some((Resource::Money, 40.0)), Duration::from_hours(4)),
-                        2,
-                        false,
-                    ),
-                ]
-                .into(),
+                Self::offers().into(),
             ),
         }
     }
@@ -86,11 +55,23 @@ impl Household for CowFarm {
         true
     }
 
+    // The order is part of every saved city: only add at the end.
+    fn offers() -> Vec<Offer> {
+        vec![
+            Offer::goods(Meat, 5.0, 3.0, TimeOfDayRange::new(7, 0, 20, 0), 10, 4),
+            Offer::goods(DairyGoods, 10.0, 1.31, TimeOfDayRange::new(4, 0, 20, 0), 10, 4),
+            Offer::job(Shift::Day, 2),
+        ]
+    }
+
+    /// Who fetches supplies brings them back.
+    fn returns_to_site() -> bool { true }
+
     fn importance(resource: Resource, time: TimeOfDay) -> f32 {
         let hour = time.hours_minutes().0;
 
         let bihourly_importance = match resource {
-            Grain => Some([0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0]),
+            Grain => Some([0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]),
             _ => None,
         };
 

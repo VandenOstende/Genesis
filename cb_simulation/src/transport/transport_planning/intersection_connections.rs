@@ -6,8 +6,44 @@ use ordered_float::OrderedFloat;
 
 use super::{IntersectionPrototype, IntersectionConnector, ConnectionRole, LANE_DISTANCE,
 LanePrototype, GestureSideID};
+use super::joins::Joins;
 
-pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
+/// One road that goes on as another in every direction: nobody needs to turn
+/// back here, and turning lanes would make the traffic that goes on wait.
+fn simply_goes_on(intersection: &IntersectionPrototype, joins: &Joins) -> bool {
+    let sides = |group: &::compact::CHashMap<GestureSideID, CVec<IntersectionConnector>>| -> Vec<i16> {
+        group.pairs().filter(|(_, connectors)| !connectors.is_empty()).map(|(id, _)| id.0.abs()).collect()
+    };
+    let (incoming, outgoing) = (sides(&intersection.incoming), sides(&intersection.outgoing));
+    let mut roads: Vec<i16> = incoming.iter().chain(&outgoing).cloned().collect();
+    roads.sort();
+    roads.dedup();
+    roads.len() == 2 && joins.flows((roads[0] - 1) as usize, (roads[1] - 1) as usize)
+        && incoming.iter().all(|road| outgoing.iter().any(|other| other != road))
+        && outgoing.iter().all(|road| incoming.iter().any(|other| other != road))
+}
+
+/// Traffic that simply goes on always may. Where lanes end, they take turns
+/// to merge, and the lane that goes straight on gets the longest turn.
+fn take_turns(lanes: &mut CVec<LanePrototype>) {
+    const STRAIGHT: usize = 20;
+    const JOINING: usize = 10;
+    const CLEARANCE: usize = 3;
+    let paths: Vec<_> = lanes.iter().map(|lane| (lane.0.end(), OrderedFloat(lane.0.length()))).collect();
+    for (i, lane) in lanes.iter_mut().enumerate() {
+        let merging: Vec<usize> = (0..paths.len()).filter(|&other| paths[other].0.rough_eq_by(paths[i].0, 0.1)).collect();
+        let straight = merging.iter().cloned().min_by_key(|&other| paths[other].1);
+        lane.1 = if merging.len() == 1 { vec![true].into() } else {
+            merging.iter().flat_map(|&other| {
+                let turn = if Some(other) == straight { STRAIGHT } else { JOINING };
+                (0..turn + CLEARANCE).map(move |step| other == i && step < turn)
+            }).collect()
+        };
+    }
+}
+
+pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype, joins: &Joins) {
+    let goes_on = simply_goes_on(intersection, joins);
     // sort intersection connectors from inner to outer lanes
     for incoming_group in intersection.incoming.values_mut() {
         let base_position = incoming_group[0].position;
@@ -173,6 +209,7 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
                 intersection
                     .outgoing
                     .pairs()
+                    .filter(|(outgoing_gesture_side_id, _)| !goes_on || outgoing_gesture_side_id.0.abs() != incoming_gesture_side_id.0.abs())
                     .map(|(outgoing_gesture_side_id, outgoing_group)| {
                         let role = role_between_groups(incoming_group, outgoing_group);
 
@@ -211,7 +248,7 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
                                         end.position,
                                         end.direction,
                                     )?
-                                    .to_line_path_with_max_angle(0.6);
+                                    .to_line_path_with_max_angle(if goes_on { 0.1 } else { 0.6 });
 
                                     Some(LanePrototype(path, CVec::new(), surface))
                                 })
@@ -369,6 +406,7 @@ pub fn create_connecting_lanes(intersection: &mut IntersectionPrototype) {
             for &mut LanePrototype(_, ref mut lane_timings, _) in lanes.iter_mut() {
                 *lane_timings = timings.clone()
             }
+            if goes_on { take_turns(lanes); }
         }
     }
 }

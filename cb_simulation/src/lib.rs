@@ -70,3 +70,5 @@ mod city_tests;
 mod crossing_tests;
 #[cfg(test)]
 mod transit_tests;
+#[cfg(test)]
+mod rhythm_tests;

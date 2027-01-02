@@ -15,6 +15,8 @@ mod intersection_connections;
 mod junction_approaches;
 use self::junction_approaches::{JunctionKind, LanePass};
 mod junction_markings;
+mod joins;
+pub mod road_pieces;
 pub mod roundabout;
 pub mod roundabout_site;
 use self::roundabout::RoundaboutIntent;
@@ -418,10 +420,10 @@ fn calculate_flat_prototypes(
     }
 
     // add intersections at the starts and ends of gestures
-    const ROAD_CAP_DEPTH: N = 15.0;
+    let joins = joins::Joins::of(&gesture_intent_smooth_paths);
 
-    let road_caps = gesture_intent_smooth_paths.iter().flat_map(
-        |&(gesture_id, step_id, road_intent, ref path, cap_start, cap_end)| {
+    let road_caps = gesture_intent_smooth_paths.iter().enumerate().flat_map(
+        |(road_i, &(gesture_id, step_id, road_intent, ref path, cap_start, cap_end))| {
             [
                 (path.start(), path.start_direction(), RoadPart::StartCap, cap_start),
                 (path.end(), path.end_direction(), RoadPart::EndCap, cap_end),
@@ -430,7 +432,10 @@ fn calculate_flat_prototypes(
             .filter(|item| item.3)
             .map(|&(point, direction, role, _)| {
                 let orthogonal = direction.orthogonal_right();
-                let half_depth = direction * ROAD_CAP_DEPTH / 2.0;
+                let at_start = role == RoadPart::StartCap;
+                let (inward, outward) = joins.cap_depth(road_i, if at_start { 0 } else { 1 });
+                let before = direction * if at_start { outward } else { inward };
+                let after = direction * if at_start { inward } else { outward };
                 let width_backward = orthogonal
                     * (f32::from(road_intent.n_lanes_backward) * LANE_DISTANCE
                         + 0.4 * LANE_DISTANCE);
@@ -442,11 +447,11 @@ fn calculate_flat_prototypes(
                         ClosedLinePath::new(
                             LinePath::new(
                                 vec![
-                                    point - half_depth - width_backward,
-                                    point + half_depth - width_backward,
-                                    point + half_depth + width_forward,
-                                    point - half_depth + width_forward,
-                                    point - half_depth - width_backward,
+                                    point - before - width_backward,
+                                    point + after - width_backward,
+                                    point + after + width_forward,
+                                    point - before + width_forward,
+                                    point - before - width_backward,
                                 ]
                                 .into(),
                             )
@@ -712,7 +717,7 @@ fn calculate_flat_prototypes(
                 intersection.connecting_lanes = std::iter::once((roundabout::key(), lanes.into())).collect();
             } else {
                 // Also keeps traffic moving when roads no longer allow a ring.
-                intersection_connections::create_connecting_lanes(intersection);
+                intersection_connections::create_connecting_lanes(intersection, &joins);
             }
         } else {
             unreachable!()

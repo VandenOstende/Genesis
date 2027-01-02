@@ -12,7 +12,8 @@ import { BulldozerTool } from './BulldozerTool';
 import { ParkingLayers } from './ParkingLayers';
 import { ActivePathLayers } from './ActivePathLayers';
 import { PlotTool, NO_PLOT } from './PlotTool';
-import { RoundaboutTool, DEFAULT_RADIUS } from './RoundaboutTool';
+import { RoundaboutTool } from './RoundaboutTool';
+import { RoadPieceTool } from './RoadPieceTool';
 import { BusLineTool } from './BusLineTool';
 import { StructurePreview } from './StructurePreview';
 export type PlanningMode = 'roads' | 'zoning' | 'parking' | 'roundabout' | 'buildings' | 'bulldozer' | 'paths' | 'buses' | null;
@@ -117,8 +118,9 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
     };
 
     const { state, setState } = props;
-    const [bulldozerKind,setBulldozerKind]=useState('Road');
-    const [roundaboutRadius,setRoundaboutRadius]=useState(DEFAULT_RADIUS);
+    const [bulldozerKind,setBulldozerKind]=useState(typeof window.cbRustBrowser.road_pieces==='function'?'Piece':'Road');
+    const [roadPieces,setRoadPieces]=useState(false);
+    const [pieceChanges,setPieceChanges]=useState<{before:any[],after:any[]}[]>([]);
     const [status,setStatus] = useState('');
     // Latest roundabout change first, so it can be undone from its tool.
     const [roundaboutChanges,setRoundaboutChanges]=useState<{id:string,before:any}[]>([]);
@@ -151,7 +153,7 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
             if(target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName||''))return;
             event.preventDefault();event.stopPropagation();
             if(!tx.saving && tx.phase!=='finishing' && tx.phase!=='building')tx.abandon();
-            setEditedGesture(false);setAddToEnd(true);setRoadEdit(false);setIntent(null);setPlanningMode(null);
+            setEditedGesture(false);setAddToEnd(true);setRoadEdit(false);setRoadPieces(false);setIntent(null);setPlanningMode(null);
         };
         window.addEventListener('keydown',escape,true);
         return ()=>window.removeEventListener('keydown',escape,true);
@@ -161,15 +163,16 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
         if(!mode&&!tx.abandon())return;
         setPlanningMode(mode);
     };
+    const changingPieces = planningMode === 'roads' && roadPieces && !roadEdit && !editedGesture && !!(intent as any)?.Road;
     return <>
         <ParkingLayers state={state} projectId={currentProject} active={planningMode==='parking'} />
         <ActivePathLayers state={state} projectId={currentProject} active={planningMode==='paths'} />
         {isReady && <>
-            {planningMode !== "bulldozer" && planningMode !== "roundabout" && planningMode !== "buses" && planningMode !== "buildings" && <ControlPoints {...{ state, setState, currentProject, planningMode, setEditedGesture, setAddToEnd, tx }} editedGesture={editedGesture || ((planningMode === "roads" || planningMode === "paths") && !roadEdit)} />}
+            {!changingPieces && planningMode !== "bulldozer" && planningMode !== "roundabout" && planningMode !== "buses" && planningMode !== "buildings" && <ControlPoints {...{ state, setState, currentProject, planningMode, setEditedGesture, setAddToEnd, tx }} editedGesture={editedGesture || ((planningMode === "roads" || planningMode === "paths") && !roadEdit)} />}
 
             {!editedGesture && roadEdit && planningMode === "roads" && <RoadInteractables {...{ state, currentProject, tx }} />}
 
-            {planningMode !== "bulldozer" && planningMode !== "roundabout" && planningMode !== "buses" && planningMode !== "buildings" && <GestureCanvas
+            {!changingPieces && planningMode !== "bulldozer" && planningMode !== "roundabout" && planningMode !== "buses" && planningMode !== "buildings" && <GestureCanvas
                 key={currentProject}
                 tx={tx}
                 state={state}
@@ -183,9 +186,11 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
             <BulldozerTool key={currentProject} state={state} projectId={currentProject}
                 active={planningMode === "bulldozer"} latestMode={latestMode} tx={tx} kind={bulldozerKind} setKind={setBulldozerKind} onRoundaboutRemoved={roundaboutChanged}
                 onPlotRemoved={(id,before)=>setPlotChanges(all=>[{id,before},...all].slice(0,20))} />
+            {(changingPieces || (planningMode === "bulldozer" && bulldozerKind === "Piece")) && <RoadPieceTool state={state} projectId={currentProject} tx={tx}
+                lanes={changingPieces ? (intent as any).Road.lane_config : null} changes={pieceChanges} setChanges={setPieceChanges} />}
             {planningMode === "buildings" && <PlotTool state={state} projectId={currentProject} tx={tx} choice={plotChoice} setChoice={setPlotChoice}
                 changes={plotChanges} setChanges={setPlotChanges} />}
-            {planningMode === "roundabout" && <RoundaboutTool state={state} projectId={currentProject} tx={tx} radius={roundaboutRadius} setRadius={setRoundaboutRadius}
+            {planningMode === "roundabout" && <RoundaboutTool state={state} projectId={currentProject} tx={tx}
                 changes={roundaboutChanges} setChanges={setRoundaboutChanges} onBuilt={id=>roundaboutChanged(id,null)} />}
 
             {planningMode === "buses" && <BusLineTool state={state} projectId={currentProject} tx={tx} />}
@@ -202,7 +207,7 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
             busy={busy} canInspect={tx.phase==='opening'||tx.phase==='discarding'} status={status} cancelDrawing={cancelDrawing}
             intent={intent}
             setIntent={setIntent}
-            drawing={!!editedGesture} roadEdit={roadEdit} setRoadEdit={setRoadEdit}
+            drawing={!!editedGesture} roadEdit={roadEdit} setRoadEdit={setRoadEdit} roadPieces={roadPieces} setRoadPieces={setRoadPieces}
             resetGesture={() => setEditedGesture(false)} />
     </>
 }
